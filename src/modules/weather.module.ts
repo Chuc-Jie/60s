@@ -123,6 +123,8 @@ interface WeatherApiResponse {
 class ServiceWeather {
   private cityCache = new Map<string, CityInfo>()
 
+  static readonly #MUNICIPALITIES = new Set(['北京', '上海', '天津', '重庆'])
+
   private isValidCitySearchResponse(data: unknown): data is CitySearchResponse {
     return typeof data === 'object' && data !== null && typeof (data as any).status === 'number'
   }
@@ -146,10 +148,9 @@ class ServiceWeather {
   handle() {
     return async (ctx) => {
       try {
-        const location = (await Common.getParam('query', ctx.request)) || '北京'
-
         const city = (await Common.getParam('city', ctx.request)) || ''
         const province = (await Common.getParam('province', ctx.request)) || ''
+        const location = (await Common.getParam('query', ctx.request)) || city || province || '北京'
         const cityInfo = await this.getCityInfo(location, city, province)
 
         const [weatherData, airData] = await Promise.all([
@@ -169,7 +170,7 @@ class ServiceWeather {
 
         const result = {
           location: {
-            name: `${cityInfo.province}${cityInfo.city}${cityInfo.county || ''}`.replace(/省|市/g, ''),
+            name: cityInfo.name,
             province: cityInfo.province,
             city: cityInfo.city,
             county: cityInfo.county || '',
@@ -252,6 +253,7 @@ class ServiceWeather {
       } catch (error) {
         const message = error instanceof Error ? error.message : '未知错误'
         const statusCode = message.includes('未找到城市') ? 404 : 500
+        ctx.response.status = statusCode
         ctx.response.body = Common.buildJson({ error: message }, statusCode)
       }
     }
@@ -260,18 +262,18 @@ class ServiceWeather {
   handleForecast() {
     return async (ctx) => {
       try {
-        const location = (await Common.getParam('query', ctx.request)) || '北京'
-        const days = Number.parseInt((await Common.getParam('days', ctx.request)) || '7')
-
         const city = (await Common.getParam('city', ctx.request)) || ''
         const province = (await Common.getParam('province', ctx.request)) || ''
+        const location = (await Common.getParam('query', ctx.request)) || city || province || '北京'
+        const parsedDays = Number.parseInt((await Common.getParam('days', ctx.request)) || '7')
+        const days = Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : 7
         const cityInfo = await this.getCityInfo(location, city, province)
 
         const weatherData = await this.fetchCurrentWeather(cityInfo)
 
         const result = {
           location: {
-            name: `${cityInfo.province}${cityInfo.city}${cityInfo.county || ''}`.replace(/省|市/g, ''),
+            name: cityInfo.name,
             province: cityInfo.province,
             city: cityInfo.city,
             county: cityInfo.county || '',
@@ -340,6 +342,7 @@ class ServiceWeather {
       } catch (error) {
         const message = error instanceof Error ? error.message : '未知错误'
         const statusCode = message.includes('未找到城市') ? 404 : 500
+        ctx.response.status = statusCode
         ctx.response.body = Common.buildJson({ error: message }, statusCode)
       }
     }
@@ -358,49 +361,67 @@ class ServiceWeather {
   }
 
   private async searchCity(location: string, city: string, province: string): Promise<CityInfo> {
-    const cleanLocation = location.trim()
-    const encodedLocation = encodeURIComponent(cleanLocation)
+    // 城市搜索接口只认不带行政区划后缀的地名（如「市中区」需要用「市中」而不是「中」查询），因此依次尝试原样、去掉末尾区/县/市/省
+    const rawLocation = location.trim()
+    const candidates = [
+      rawLocation,
+      rawLocation.replace(/[区县]$/, ''),
+      rawLocation.replace(/[区县市]$/, ''),
+      rawLocation.replace(/[区县市省]$/, ''),
+    ].filter((item, index, arr): item is string => Boolean(item) && arr.indexOf(item) === index)
 
-    const url = `https://i.news.qq.com/city/like?source=pc&city=${encodedLocation}`
+    let list: [string, string][] = []
 
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': Common.chromeUA,
-        Referer: 'https://news.qq.com/',
-        Accept: 'application/json',
-      },
-    })
+    for (const candidate of candidates) {
+      const url = `https://i.news.qq.com/city/like?source=pc&city=${encodeURIComponent(candidate)}`
 
-    if (!response.ok) {
-      throw new Error(`城市搜索API请求失败: ${response.status}`)
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent': Common.chromeUA,
+          Referer: 'https://news.qq.com/',
+          Accept: 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        throw new Error(`城市搜索API请求失败: ${response.status}`)
+      }
+
+      const data = await response.json()
+
+      if (!this.isValidCitySearchResponse(data)) {
+        throw new Error('城市搜索API返回数据格式错误')
+      }
+
+      if (data.status !== 200) {
+        throw new Error(`城市搜索失败: ${data.message || '未知错误'}`)
+      }
+
+      list = Object.entries(data.data || {})
+
+      if (list.length > 0) break
     }
 
-    const data = await response.json()
-
-    if (!this.isValidCitySearchResponse(data)) {
-      throw new Error('城市搜索API返回数据格式错误')
-    }
-
-    if (data.status !== 200) {
-      throw new Error(`城市搜索失败: ${data.message || '未知错误'}`)
-    }
-
-    if (!data.data || Object.keys(data.data).length === 0) {
+    if (list.length === 0) {
       throw new Error(`未找到城市: ${location}。请检查城市名称拼写是否正确`)
     }
 
-    const list = Object.entries(data.data)
+    const normalizedCity = city.replace(/市$/, '')
+    const normalizedProvince = province.replace(/[省市]$/, '')
 
-    const [code, locationStr] = (list.find(
-      ([_, str]) => (province && str.includes(province)) || (city && str.includes(city)),
-    ) || list[0]) as [string, string]
+    const [code, locationStr] = (list.find(([, str]) => {
+      const [p, c] = str.split(',').map((part) => part.trim())
+      return (
+        (normalizedProvince && p?.includes(normalizedProvince)) || (normalizedCity && c?.includes(normalizedCity))
+      )
+    }) || list[0]) as [string, string]
 
-    const locationParts = locationStr.split(',').map((part) => part.trim())
-    const [p, c, county] = locationParts
+    const [p, c, county] = locationStr.split(',').map((part) => part.trim())
+    const isMunicipality = ServiceWeather.#MUNICIPALITIES.has(p)
 
     return {
-      name: cleanLocation,
-      province: p + (p.endsWith('省') || p.endsWith('市') ? '' : '省'),
+      name: isMunicipality ? p : county ? `${c}${county}` : c,
+      province: p + (p.endsWith('省') || p.endsWith('市') ? '' : isMunicipality ? '市' : '省'),
       city: c + (c.endsWith('市') ? '' : '市'),
       county: county || undefined,
       code,
