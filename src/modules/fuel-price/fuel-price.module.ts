@@ -46,6 +46,7 @@ class ServiceFuelPrice {
         const target = sortedRegion.find((e) => e.region.endsWith(queryRegion))
 
         if (!target) {
+          ctx.response.status = 400
           ctx.response.body = Common.buildJson(null, 400, `暂不支持 ${queryRegion} 区域查询`)
           return
         }

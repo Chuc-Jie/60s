@@ -13,7 +13,7 @@
 ## 🚀 快速开始
 
 **线上实例**: [https://60s.youyer.top](https://60s.youyer.top)  
-**接口文档**: [https://60s.youyer.top/docs](https://60s.youyer.top/docs)
+**接口文档**: [https://60s.youyer.top/docs](https://60s.youyer.top/docs)（含每个接口的请求参数、返回字段与示例响应）
 
 ```bash
 # 健康检查
@@ -92,7 +92,10 @@ curl https://60s.youyer.top/
 ├── src/
 │   ├── common.ts         # 公共工具（buildJson、md5、dayjs 等）
 │   ├── config.ts         # 配置
-│   ├── docs-content.ts   # /docs 页面
+│   ├── docs-content.ts   # /docs 页面入口（调用 docs/render.ts 生成 HTML）
+│   ├── docs/
+│   │   ├── render.ts     # 文档渲染器（搜索、锚点、复制、502 提示）
+│   │   └── data/         # 各分类接口的文档数据（参数、字段、示例）
 │   └── modules/          # 54 个业务模块（与原项目一致）
 ├── vercel.json           # Vercel 部署配置
 ├── VERCEL_MIGRATION.md   # 迁移技术记录
