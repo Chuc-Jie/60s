@@ -3,6 +3,7 @@ export interface EndpointParam {
   type: string
   required?: boolean
   default?: string
+  example?: string
   desc: string
 }
 
@@ -10,6 +11,12 @@ export interface EndpointField {
   name: string
   type: string
   desc: string
+}
+
+export interface EndpointExample {
+  title: string
+  note?: string
+  code: string
 }
 
 export interface EndpointDoc {
@@ -21,6 +28,7 @@ export interface EndpointDoc {
   params?: EndpointParam[]
   fields?: EndpointField[]
   sample?: string
+  examples?: EndpointExample[]
   notes?: string[]
   degraded?: string
 }

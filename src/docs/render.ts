@@ -1,4 +1,4 @@
-import type { DocGroup, EndpointDoc, EndpointField, EndpointParam } from './types.ts'
+import type { DocGroup, EndpointDoc, EndpointExample, EndpointField, EndpointParam } from './types.ts'
 
 const esc = (s: string): string =>
   s.split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;').split('"').join('&quot;').split("'").join('&#39;')
@@ -63,11 +63,90 @@ function codeBlock(code: string, lang: string): string {
   )
 }
 
-function curlExample(e: EndpointDoc): string {
-  const req = (e.params || []).filter((p) => p.required)
-  const qs = req.length ? '?' + req.map((p) => p.name + '=<' + p.name + '>').join('&') : ''
-  const path = e.path.split(':id').join('<id>')
-  return 'curl "https://60s.youyer.top' + path + qs + '"'
+const BASE_URL = 'https://60s.youyer.top'
+const PASSTHROUGH_ENCODINGS = ['image', 'image-proxy', 'image-4k', 'audio']
+
+function isPlaceholderDefault(value: string): boolean {
+  return /今天|当前|随机|自动/.test(value)
+}
+
+function paramValue(param: EndpointParam): string {
+  if (param.example) return param.example
+  if (param.default && !isPlaceholderDefault(param.default)) return param.default
+  return '<' + param.name + '>'
+}
+
+function queryOf(list: EndpointParam[]): string {
+  if (list.length === 0) return ''
+  return '?' + list.map((p) => p.name + '=' + paramValue(p)).join('&')
+}
+
+function buildExamples(e: EndpointDoc): EndpointExample[] {
+  if (e.examples && e.examples.length > 0) return e.examples
+  const url = BASE_URL + e.path.split(':id').join('3778678')
+  const params = e.params || []
+  const required = params.filter((p) => p.required)
+  const optional = params.filter((p) => !p.required)
+  const out: EndpointExample[] = []
+
+  if (required.length > 0) {
+    out.push({ title: '只传必填参数', note: '其余参数使用默认值', code: 'curl "' + url + queryOf(required) + '"' })
+  } else {
+    out.push({ title: '默认请求', note: optional.length > 0 ? '不传参数，全部使用默认值' : undefined, code: 'curl "' + url + '"' })
+  }
+
+  if (optional.length > 0) {
+    out.push({
+      title: '带全部参数',
+      note: '必填 + 全部可选参数',
+      code: 'curl "' + url + queryOf(required.concat(optional)) + '"',
+    })
+  }
+
+  const alt = (e.encodings || []).filter((x) => x !== 'json')[0]
+  if (alt) {
+    const qs = queryOf(required)
+    const cmd = PASSTHROUGH_ENCODINGS.indexOf(alt) >= 0 ? 'curl -L' : 'curl'
+    out.push({
+      title: '指定输出格式',
+      note: 'encoding=' + alt,
+      code: cmd + ' "' + url + (qs || '?') + (qs ? '&' : '') + 'encoding=' + alt + '"',
+    })
+  }
+
+  if (e.method !== 'GET') {
+    const body: Record<string, string> = {}
+    const bodyParams = required.length > 0 ? required : params.slice(0, 2)
+    for (const p of bodyParams) body[p.name] = paramValue(p)
+    out.push({
+      title: 'POST 传参',
+      note: '适合长文本，请带 Content-Type: application/json',
+      code:
+        'curl -X POST ' + url + ' \\\n' + "  -H 'Content-Type: application/json' \\\n" + "  -d '" + JSON.stringify(body) + "'",
+    })
+  }
+
+  return out
+}
+
+function examplesBlock(e: EndpointDoc): string {
+  const items = buildExamples(e)
+  return (
+    '<div class="exs">' +
+    items
+      .map(
+        (x) =>
+          '<div class="ex"><div class="ex-h"><span class="ex-t">' +
+          esc(x.title) +
+          '</span>' +
+          (x.note ? '<span class="ex-n">' + esc(x.note) + '</span>' : '') +
+          '</div>' +
+          codeBlock(x.code, 'bash') +
+          '</div>',
+      )
+      .join('') +
+    '</div>'
+  )
 }
 
 function notesList(notes: string[] | undefined, degraded: string | undefined): string {
@@ -105,8 +184,7 @@ function endpointCard(e: EndpointDoc): string {
     '<h5>请求参数</h5>' +
     paramsTable(e.params) +
     fieldsTable(e.fields) +
-    '<h5>请求示例</h5>' +
-    codeBlock(curlExample(e), 'bash') +
+    '<h5>请求示例</h5>' + examplesBlock(e) +
     sample +
     notesList(e.notes, e.degraded) +
     '</article>'
@@ -322,6 +400,12 @@ const CSS = [
   '.cb .lang{position:absolute;top:8px;right:56px;color:#64748b;font-size:11px;text-transform:uppercase}',
   '.cb .copy{position:absolute;top:6px;right:8px;background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:6px;font-size:11px;padding:3px 9px;cursor:pointer}',
   '.cb .copy:hover{background:#334155;color:#fff}',
+  '.exs{margin:2px 0 4px}',
+  '.ex{margin-top:8px}',
+  '.ex-h{display:flex;align-items:baseline;gap:8px;margin:10px 0 0;flex-wrap:wrap}',
+  '.ex-t{font-size:13px;font-weight:600;color:#334155}',
+  '.ex-n{font-size:12px;color:var(--dim)}',
+  '.ex .cb{margin-top:5px}',
   '.notes{margin:12px 0 2px;padding-left:18px;color:var(--dim);font-size:13px}',
   '.notes li{margin:3px 0}',
   '.notes li.warn{color:#b45309}',
