@@ -9,15 +9,31 @@ class ServiceChemical {
 
       const res = await fetch(`https://www.chemspider.com/Chemical-Structure.${finalId}.html`)
       const html = await res.text()
-      const data = JSON.parse(/id="__NUXT_DATA__"[^>]*>([^<]*)</.exec(html)?.[1] || '[]')
+      const raw = JSON.parse(/id="__NUXT_DATA__"[^>]*>([^<]*)</.exec(html)?.[1] || '[]') as unknown[]
+
+      // NUXT 载荷是扁平数组：对象里的字段值是指向数组中另一项的下标
+      const resolve = (ref: unknown) => (typeof ref === 'number' ? raw[ref] : ref)
+
+      const compound = raw.find(
+        (item): item is Record<string, unknown> =>
+          !!item && typeof item === 'object' && !Array.isArray(item) && 'ChemSpiderId' in item,
+      )
+
+      if (!compound) throw new Error('化学物质数据解析失败')
+
+      const massData = (resolve(compound.MolecularMass) || {}) as Record<string, unknown>
+      const toNumber = (ref: unknown) => {
+        const value = Number(resolve(ref))
+        return Number.isFinite(value) ? value : undefined
+      }
 
       const result = {
         id: +finalId,
-        name: data[9] || '',
-        mass: data[16] ? toFixedNumber(data[16], 3) : '',
-        formula: data[13] || '',
+        name: String(resolve(compound.Title) || ''),
+        mass: toFixedNumber(toNumber(massData.AverageMass), 3),
+        formula: String(resolve(compound.MolecularFormula) || ''),
         image: `https://legacy.chemspider.com/ImagesHandler.ashx?id=${finalId}`,
-        monoisotopicMass: data[17] ? toFixedNumber(data[17], 3) : '',
+        monoisotopicMass: toFixedNumber(toNumber(massData.MonoisotopicMass), 3),
       }
 
       switch (ctx.state.encoding) {
@@ -40,6 +56,6 @@ class ServiceChemical {
 
 export const serviceChemical = new ServiceChemical()
 
-function toFixedNumber(num: number, fixed: number): number {
-  return +num.toFixed(fixed)
+function toFixedNumber(num: number | undefined, fixed: number): number | string {
+  return typeof num === 'number' && Number.isFinite(num) ? +num.toFixed(fixed) : ''
 }

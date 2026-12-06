@@ -1,4 +1,3 @@
-import { load } from 'cheerio'
 import { Common } from '../common.ts'
 
 class ServiceDongchedi {
@@ -39,20 +38,21 @@ class ServiceDongchedi {
     // const response = await fetch(api)
     // const data = await response.json()
 
-    const home = 'https://www.dongchedi.com/news'
-    const html = await (await fetch(home, { headers: { 'user-agent': Common.chromeUA } })).text()
+    const api = 'https://www.dongchedi.com/motor/searchpage/launcher/main/v1/?aid=1839&app_name=auto_web_pc'
+    const res = await fetch(api, { headers: { 'user-agent': Common.chromeUA } })
 
-    const $ = load(html)
-    const json = $('script#__NEXT_DATA__', html).contents().text()
-    const data = JSON.parse(json)
+    if (!res.ok) throw new Error(`获取懂车帝热搜失败: HTTP ${res.status}`)
 
-    return ((data?.props?.pageProps?.hotSearchList || []) as HotItem[]).map((e, idx) => ({
+    const json = (await res.json()) as { data?: { rank_board?: { rank_code: number; tops?: HotItem[] }[] } }
+    const boards = json?.data?.rank_board || []
+    const hotBoard = boards.find((e) => e.rank_code === 0) || boards[0]
+
+    return (hotBoard?.tops || []).map((e, idx) => ({
       rank: idx + 1,
       title: e.title,
       url: `https://www.dongchedi.com/search?keyword=${encodeURIComponent(e.title)}`,
-      // is_hot: e.is_hot,
-      score: e.score,
-      score_desc: this.#formateScore(e.score),
+      score: e.score || 0,
+      score_desc: e.description || (e.score ? this.#formateScore(e.score) : ''),
     }))
   }
 }
@@ -60,10 +60,11 @@ class ServiceDongchedi {
 export const serviceDongchedi = new ServiceDongchedi()
 
 interface HotItem {
-  gid: string
+  gid?: string
   title: string
-  is_hot: number
-  score: number
-  description: string
-  serial_icon: string
+  is_hot?: number
+  score?: number
+  description?: string
+  serial_icon?: string
+  detail_url?: string
 }

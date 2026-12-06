@@ -75,7 +75,11 @@ class ServiceFanyi {
   }
 
   handleLangs() {
-    return (ctx) => {
+    return async (ctx) => {
+      if (this.langMap.size <= 0) {
+        await this.initLangs()
+      }
+
       ctx.response.body = Common.buildJson(
         [...this.langMap.values()].toSorted((a, b) => a.alphabet.localeCompare(b.alphabet)),
       )

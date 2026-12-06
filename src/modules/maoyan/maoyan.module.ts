@@ -155,7 +155,9 @@ class ServiceMaoyan {
     }
 
     const html = await (await fetch('https://piaofang.maoyan.com/i/globalBox/historyRank', { headers })).text()
-    const json = /var props = (\{.*?\});/.exec(html)?.[1] || '{}'
+    const rawJson = /var props = (\{.*?\});/.exec(html)?.[1] || '{}'
+    // 页面内是 JS 字面量而非严格 JSON，可能包含 undefined
+    const json = rawJson.replace(/:\s*undefined\b/g, ':null')
     const data = JSON.parse(json)?.data || {}
 
     return {

@@ -62,31 +62,19 @@ class ServiceLyric {
     // const artists = song.singer.map((s) => s.name)
     // const album = song.albumname
 
-    const songs = await fetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
-      headers: { 'Content-Type': 'application/json;charset=utf-8', ...options.headers },
-      method: 'POST',
-      body: JSON.stringify({
-        req: {
-          method: 'DoSearchForQQMusicDesktop',
-          module: 'music.search.SearchCgiService',
-          param: {
-            query,
-            num_per_page: 1,
-            page_num: 1,
-            search_type: 0,
-          },
-        },
-      }),
-    }).then((res) => res.json())
+    // 新版 musicu 搜索接口需要登录态（返回 code 2001 与空列表），此处改用传统的 soso 搜索接口
+    const searchApi = `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&p=1&n=1&w=${encodeURIComponent(query)}`
+    const searchRes = await fetch(searchApi, options)
+    const searchData = (await searchRes.json()) as QQMusicSearchRes
 
-    const song = songs?.req?.data?.body?.song?.list?.[0]
+    const song = searchData?.data?.song?.list?.[0]
 
     if (!song) return null
 
-    const songmid = song.mid
-    const title = song.name
+    const songmid = song.songmid
+    const title = song.songname
     const artists = song.singer.map((s) => s.name)
-    const album = song.album.name
+    const album = song.albumname
 
     // 第二步: 获取歌词
     const lyricApi = `https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?format=json&nobase64=1&type=1&songmid=${songmid}`

@@ -5,9 +5,11 @@ interface BingItem {
   headline: string
   description: string
   cover: string
+  cover_4k: string
   main_text: string
   copyright: string
   update_date: string
+  update_date_at: number
 }
 
 class ServiceBing {
@@ -30,6 +32,10 @@ class ServiceBing {
 
         case 'markdown':
           ctx.response.body = `# ${data.title || '必应每日壁纸'}\n\n${data.headline ? `## ${data.headline}\n\n` : ''}${data.description ? `${data.description}\n\n` : ''}![${data.title}](${data.cover})\n\n${data.copyright ? `*${data.copyright}*` : ''}`
+          break
+
+        case 'image-4k':
+          ctx.response.redirect(data.cover_4k || data.cover || '')
           break
 
         case 'image':

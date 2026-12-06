@@ -140,7 +140,7 @@ curl "https://60s.youyer.top/v2/60s?date=2025-06-15&encoding=text"</pre></div>
 <h3>更多</h3>
 <table>
   <tr><th>接口</th><th>参数</th><th>说明</th></tr>
-  <tr><td><span class="endpoint">GET /v2/bing</span></td><td><code>encoding</code>: json / text / markdown / image</td><td>必应每日壁纸</td></tr>
+  <tr><td><span class="endpoint">GET /v2/bing</span></td><td><code>encoding</code>: json / text / markdown / image / image-4k</td><td>必应每日壁纸</td></tr>
   <tr><td><span class="endpoint">GET /v2/exchange-rate</span></td><td><code>currency</code>：基准货币（默认 CNY）</td><td>当日各货币汇率</td></tr>
   <tr><td><span class="endpoint">GET /v2/today-in-history</span></td><td><code>date</code>：可选，默认今天</td><td>历史上的今天</td></tr>
   <tr><td><span class="endpoint">GET /v2/epic</span></td><td><code>encoding</code></td><td>Epic 免费游戏</td></tr>

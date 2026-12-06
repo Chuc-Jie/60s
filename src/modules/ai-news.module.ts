@@ -10,7 +10,7 @@ class ServiceAINews {
       const all = ctx.request.url.searchParams.has('all')
       const data = await this.#fetch(date, all)
 
-      const isToday = !date || date === Common.localeDate(Date.now()).replace(/\//g, '-')
+      const isToday = data.date === Common.localeDate(Date.now()).replace(/\//g, '-')
 
       switch (ctx.state.encoding) {
         case 'text': {
@@ -48,8 +48,8 @@ class ServiceAINews {
   }
 
   async #fetch(date?: string | null, all = false): Promise<AINewsItem> {
-    const today = date || Common.localeDate(Date.now()).replace(/\//g, '-')
-    const cacheKey = all ? 'all' : today
+    const yesterday = date || Common.localeDate(Date.now() - 24 * 60 * 60 * 1000).replace(/\//g, '-')
+    const cacheKey = all ? 'all' : yesterday
     const cachedItem = this.#cache.get(cacheKey)
 
     try {
@@ -62,7 +62,7 @@ class ServiceAINews {
       }
 
       const html = await response.text()
-      const data = this.parseHTML(html, today, all)
+      const data = this.parseHTML(html, yesterday, all, !date && !all)
 
       this.#cache.set(cacheKey, data)
       return data
@@ -74,7 +74,7 @@ class ServiceAINews {
     }
   }
 
-  parseHTML(html: string, requestDate: string, all = false): AINewsItem {
+  parseHTML(html: string, requestDate: string, all = false, pickLatest = false): AINewsItem {
     const $ = load(html)
     const rawNews: NewsItem[] = []
 
@@ -117,15 +117,27 @@ class ServiceAINews {
 
     const news = this.#correctDate(rawNews)
 
+    let resultDate = all ? 'all' : requestDate
+
     if (all) {
       filteredNews = news
     } else if (requestDate) {
+      // 源站可能滞后数天，未显式指定日期时回退到页面上最新的一天
+      const latestDate = news
+        .map((item) => item.date || '')
+        .filter(Boolean)
+        .toSorted()
+        .at(-1)
+
+      const targetDate = pickLatest && latestDate ? latestDate : requestDate
+
       // 直接使用标准化日期进行匹配
-      filteredNews = news.filter((item) => item.date === requestDate)
+      filteredNews = news.filter((item) => item.date === targetDate)
+      resultDate = targetDate
     }
 
     return {
-      date: all ? 'all' : requestDate,
+      date: resultDate,
       news: filteredNews,
     }
   }
