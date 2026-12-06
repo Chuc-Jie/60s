@@ -86,7 +86,7 @@ class ServiceFuelPrice {
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : '未知错误'
-        ctx.response.body = Common.buildJson({ error: message }, 500, message)
+        Common.upstreamUnavailable(ctx.response, `油价数据源 qiyoujiage.com 无法访问（${message}）`)
       }
     }
   }

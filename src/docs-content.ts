@@ -53,6 +53,19 @@ footer a{color:var(--accent);text-decoration:none}
   </p>
 </header>
 
+<div class="note">
+  <strong>⚠️ 部分接口暂不可用（502）</strong>：以下接口依赖的上游数据源已启用反爬、要求登录或对本服务网络不可达，
+  服务端无法绕过。调用时统一返回 <code>HTTP 502</code> 与具体原因（响应体 <code>code: 502</code>），
+  上游恢复或放开限制后接口会自动恢复，无需修改本站配置：
+  <ul style="margin:8px 0 0 18px;padding-left:18px">
+    <li><code>GET /v2/exchange-rate</code>、<code>GET/POST /v2/fuel-price</code>：上游站点从本服务所在网络不可达（连接超时）</li>
+    <li><code>GET /v2/maoyan/realtime/movie|tv|web</code>：猫眼专业版已启用 JS 反爬，服务端无法获取实时数据（<code>/v2/maoyan/all/movie</code> 正常）</li>
+    <li><code>GET /v2/olympics</code>：olympics.com 对本服务 IP 返回 403/429（<code>/v2/olympics/events</code> 正常）</li>
+    <li><code>GET /v2/beta/kuan</code>：酷安 API 的 X-App-Token 已失效（403）</li>
+    <li><code>GET /v2/beta/qq/profile</code>：腾讯 WAF 要求登录态，服务端匿名请求被拦截</li>
+  </ul>
+</div>
+
 <!-- 快速开始 -->
 <h2>🚀 快速开始</h2>
 <p>所有接口以 <code>https://60s.youyer.top</code> 为根路径，默认返回 JSON。</p>
@@ -141,11 +154,11 @@ curl "https://60s.youyer.top/v2/60s?date=2025-06-15&encoding=text"</pre></div>
 <table>
   <tr><th>接口</th><th>参数</th><th>说明</th></tr>
   <tr><td><span class="endpoint">GET /v2/bing</span></td><td><code>encoding</code>: json / text / markdown / image / image-4k</td><td>必应每日壁纸</td></tr>
-  <tr><td><span class="endpoint">GET /v2/exchange-rate</span></td><td><code>currency</code>：基准货币（默认 CNY）</td><td>当日各货币汇率</td></tr>
+  <tr><td><span class="endpoint">GET /v2/exchange-rate</span></td><td><code>currency</code>：基准货币（默认 CNY）</td><td>当日各货币汇率 ⚠️ 上游不可达，返回 502</td></tr>
   <tr><td><span class="endpoint">GET /v2/today-in-history</span></td><td><code>date</code>：可选，默认今天</td><td>历史上的今天</td></tr>
   <tr><td><span class="endpoint">GET /v2/epic</span></td><td><code>encoding</code></td><td>Epic 免费游戏</td></tr>
   <tr><td><span class="endpoint">GET /v2/gold-price</span></td><td><code>encoding</code></td><td>黄金价格（实时 + 金店 + 银行 + 回收）</td></tr>
-  <tr><td><span class="endpoint">GET/POST /v2/fuel-price</span></td><td><code>region</code>：地区名（如"北京"）</td><td>汽油价格</td></tr>
+  <tr><td><span class="endpoint">GET/POST /v2/fuel-price</span></td><td><code>region</code>：地区名（如"北京"）</td><td>汽油价格 ⚠️ 上游不可达，返回 502</td></tr>
   <tr><td><span class="endpoint">GET /v2/lunar</span></td><td><code>date</code>：可选，默认今天</td><td>农历 / 干支 / 节气 / 星座 / 宜忌 / 运势</td></tr>
   <tr><td><span class="endpoint">GET /v2/it-news</span></td><td><code>limit</code>：数量（默认 20，最大 50）</td><td>IT 之家 RSS 资讯</td></tr>
   <tr><td><span class="endpoint">GET /v2/it-news/rank</span></td><td><code>type</code>：day / week / month</td><td>IT 之家热榜</td></tr>
@@ -169,9 +182,9 @@ curl "https://60s.youyer.top/v2/60s?date=2025-06-15&encoding=text"</pre></div>
   <tr><td><span class="endpoint">GET /v2/ncm-rank/list</span></td><td>实时</td><td>网易云榜单列表</td></tr>
   <tr><td><span class="endpoint">GET /v2/ncm-rank/:id</span></td><td>实时</td><td>网易云榜单详情（<code>size</code> 控制数量）</td></tr>
   <tr><td><span class="endpoint">GET /v2/maoyan/all/movie</span></td><td>时更</td><td>全球票房总榜</td></tr>
-  <tr><td><span class="endpoint">GET /v2/maoyan/realtime/movie</span></td><td>实时</td><td>猫眼实时票房（<code>date</code> 可选）</td></tr>
-  <tr><td><span class="endpoint">GET /v2/maoyan/realtime/tv</span></td><td>实时</td><td>猫眼电视收视（<code>date</code> 可选）</td></tr>
-  <tr><td><span class="endpoint">GET /v2/maoyan/realtime/web</span></td><td>实时</td><td>猫眼网剧热度（<code>date</code> 可选）</td></tr>
+  <tr><td><span class="endpoint">GET /v2/maoyan/realtime/movie</span></td><td>实时</td><td>猫眼实时票房（<code>date</code> 可选） ⚠️ 反爬拦截，返回 502</td></tr>
+  <tr><td><span class="endpoint">GET /v2/maoyan/realtime/tv</span></td><td>实时</td><td>猫眼电视收视（<code>date</code> 可选） ⚠️ 反爬拦截，返回 502</td></tr>
+  <tr><td><span class="endpoint">GET /v2/maoyan/realtime/web</span></td><td>实时</td><td>猫眼网剧热度（<code>date</code> 可选） ⚠️ 反爬拦截，返回 502</td></tr>
   <tr><td><span class="endpoint">GET /v2/hacker-news/top</span></td><td>~10min 缓存</td><td>HN 热门（<code>limit</code> 控制数量）</td></tr>
   <tr><td><span class="endpoint">GET /v2/hacker-news/new</span></td><td>~10min 缓存</td><td>HN 最新</td></tr>
   <tr><td><span class="endpoint">GET /v2/hacker-news/best</span></td><td>~10min 缓存</td><td>HN 最佳</td></tr>
@@ -243,7 +256,7 @@ curl "https://60s.youyer.top/v2/weather/forecast?query=上海&days=3"</pre></div
 <h2 id="olympics">🏅 奥运</h2>
 <table>
   <tr><th>接口</th><th>参数</th><th>说明</th></tr>
-  <tr><td><span class="endpoint">GET /v2/olympics</span></td><td><code>id</code>：赛事 ID，默认当前</td><td>奥运奖牌榜</td></tr>
+  <tr><td><span class="endpoint">GET /v2/olympics</span></td><td><code>id</code>：赛事 ID，默认当前</td><td>奥运奖牌榜 ⚠️ 上游 403/429，返回 502</td></tr>
   <tr><td><span class="endpoint">GET /v2/olympics/events</span></td><td>—</td><td>历史奥运赛事列表</td></tr>
 </table>
 
@@ -251,8 +264,8 @@ curl "https://60s.youyer.top/v2/weather/forecast?query=上海&days=3"</pre></div
 <h2 id="beta">🧪 Beta</h2>
 <table>
   <tr><th>接口</th><th>参数</th><th>说明</th></tr>
-  <tr><td><span class="endpoint">GET /v2/beta/kuan</span></td><td>—</td><td>酷安热门话题</td></tr>
-  <tr><td><span class="endpoint">GET /v2/beta/qq/profile</span></td><td><code>qq</code>，<code>size</code>（头像尺寸）</td><td>QQ 用户信息</td></tr>
+  <tr><td><span class="endpoint">GET /v2/beta/kuan</span></td><td>—</td><td>酷安热门话题 ⚠️ 上游 token 失效，返回 502</td></tr>
+  <tr><td><span class="endpoint">GET /v2/beta/qq/profile</span></td><td><code>qq</code>，<code>size</code>（头像尺寸）</td><td>QQ 用户信息 ⚠️ 需要登录态，返回 502</td></tr>
 </table>
 
 <footer>

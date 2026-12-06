@@ -50,7 +50,17 @@ class ServiceMaoyan {
   handleRealtime(type: 'movie' | 'tv' | 'web') {
     return async (ctx) => {
       const date = ctx.request.url.searchParams.get('date') || ''
-      const data = await fetchBoxOfficeByType(type, date)
+      let data: Awaited<ReturnType<typeof fetchBoxOfficeByType>>
+
+      try {
+        data = await fetchBoxOfficeByType(type, date)
+      } catch (error) {
+        Common.upstreamUnavailable(
+          ctx.response,
+          `猫眼专业版已启用反爬保护，服务端无法获取实时数据（${error instanceof Error ? error.message : '未知错误'}）`,
+        )
+        return
+      }
 
       switch (ctx.state.encoding) {
         case 'text': {

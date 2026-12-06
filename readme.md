@@ -4,7 +4,7 @@
 
 ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white) ![Node.js](https://img.shields.io/badge/Node.js-22-6DA55F?logo=node.js&logoColor=white) [![群](https://img.shields.io/badge/%E4%BC%81%E9%B9%85%E7%BE%A4-595941841-ff69b4)](https://qm.qq.com/q/RpJXzgfAMG)
 
-一系列 **高质量、开源、可靠、全球 CDN 加速** 的开放 API 集合。已适配 Vercel Serverless Functions，移除 Oak 框架依赖，65 个接口全部可用。
+一系列 **高质量、开源、可靠、全球 CDN 加速** 的开放 API 集合。已适配 Vercel Serverless Functions，移除 Oak 框架依赖，60+ 个接口可用（少数依赖上游的接口见下方「已知不可用接口」）。
 
 | 🕘 周期资讯 | 🔥 热门榜单 | 🍱 实用功能 | 🎤 消遣娱乐 |
 |------------|------------|------------|------------|
@@ -53,6 +53,23 @@ curl https://60s.youyer.top/
 | `markdown` | Markdown，适合文档/AI 消费 |
 
 > `/v2/60s` 额外支持 `image`（图片直链）和 `image-proxy`（代理图片）。
+
+## ⚠️ 已知不可用接口（502 降级）
+
+以下接口依赖的上游数据源已启用反爬、要求登录，或从服务器所在网络不可达，**服务端无法绕过**。
+它们现在统一返回 `HTTP 502` + 具体原因（响应体 `code: 502`），不再伪装成 200 或 500；
+上游恢复或放开限制后，这些接口会自动恢复，无需修改配置。
+
+| 接口 | 原因 |
+|---|---|
+| `GET /v2/exchange-rate` | 上游 `open.er-api.com` 从服务器网络不可达（连接超时） |
+| `GET/POST /v2/fuel-price` | 上游 `qiyoujiage.com` 从服务器网络不可达（连接超时） |
+| `GET /v2/maoyan/realtime/movie`、`/tv`、`/web` | 猫眼专业版已启用 JS 反爬，需真实浏览器执行；`/v2/maoyan/all/movie` 正常 |
+| `GET /v2/olympics` | `olympics.com` 对服务器 IP 返回 403/429；`/v2/olympics/events` 正常 |
+| `GET /v2/beta/kuan` | 酷安 API 的 `X-App-Token` 已失效（403） |
+| `GET /v2/beta/qq/profile` | 腾讯 WAF 要求登录态，服务端匿名请求被拦截（need login） |
+
+> 这些接口的返回示例：`{"code":502,"message":"接口暂不可用：猫眼专业版已启用反爬保护，服务端无法获取实时数据（…）。这属于上游数据源侧的限制…","data":null}`
 
 ## 🔧 与原项目的区别
 

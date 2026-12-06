@@ -52,6 +52,24 @@ export class Common {
     )
   }
 
+  /**
+   * 上游数据源不可用时的统一降级响应（HTTP 502）。
+   *
+   * 用于目标站点反爬、需要登录、网络不可达、第三方 token 失效等与本站代码无关的故障：
+   * 明确返回 502 与具体原因，不再用 200 或 500 混淆故障来源。
+   *
+   * @param response Oak 兼容的 response 对象
+   * @param reason 人类可读的具体原因（中文）
+   */
+  static upstreamUnavailable(response: { status: number; body: any }, reason: string) {
+    response.status = 502
+    response.body = Common.buildJson(
+      null,
+      502,
+      `接口暂不可用：${reason}。这属于上游数据源侧的限制，本站无法通过配置绕过；上游恢复或放开限制后接口会自动恢复。`,
+    )
+  }
+
   static localeDate(ts: number | string | Date = Date.now(), options: FormatOptions = {}) {
     const { locale = 'zh-CN', timeZone = 'Asia/Shanghai' } = options
     const today = ts instanceof Date ? ts : new Date(ts)

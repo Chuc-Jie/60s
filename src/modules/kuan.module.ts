@@ -68,7 +68,17 @@ interface KuanApiResponse {
 class ServiceKuan {
   handle() {
     return async (ctx) => {
-      const data = await this.#fetch()
+      let data: KuanApiResponse
+
+      try {
+        data = await this.#fetch()
+      } catch (error) {
+        Common.upstreamUnavailable(
+          ctx.response,
+          `酷安接口鉴权失效，X-App-Token 已过期或被封禁（${error instanceof Error ? error.message : '未知错误'}）`,
+        )
+        return
+      }
 
       switch (ctx.state.encoding) {
         case 'text': {

@@ -24,7 +24,17 @@ class ServiceQQ {
         return
       }
 
-      const data = await this.#fetch(qq, size)
+      let data: QQUserInfo
+
+      try {
+        data = await this.#fetch(qq, size)
+      } catch (error) {
+        Common.upstreamUnavailable(
+          ctx.response,
+          `腾讯 QQ 用户信息接口需登录，当前被 WAF 拦截（${error instanceof Error ? error.message : '未知错误'}）`,
+        )
+        return
+      }
 
       switch (ctx.state.encoding) {
         case 'text':
@@ -58,7 +68,7 @@ class ServiceQQ {
       const jsonMatch = text.match(/portraitCallBack\((.*?)\)/)
 
       if (!jsonMatch) {
-        throw new Error(`解析 QQ 用户信息失败，可能被腾讯 WAF 拦截，返回内容：${text}`)
+        throw new Error('解析 QQ 用户信息失败，可能被腾讯 WAF 拦截（需要登录态）')
       }
 
       const data = JSON.parse(jsonMatch[1])

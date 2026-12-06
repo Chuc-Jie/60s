@@ -18,7 +18,17 @@ export class OlympicsService {
       // 获取赛事 ID 参数，默认使用当前赛事
       const eventId = ctx.request.url.searchParams.get('id')
       const isOngoing = !eventId || eventId === ONGOING_EVENT.event_id
-      const data = isOngoing ? await this.#fetchOngoing(ONGOING_EVENT_CODE) : await this.#fetchHistoryEvent(eventId)
+      let data
+
+      try {
+        data = isOngoing ? await this.#fetchOngoing(ONGOING_EVENT_CODE) : await this.#fetchHistoryEvent(eventId)
+      } catch (error) {
+        Common.upstreamUnavailable(
+          ctx.response,
+          `奥运会官方数据源 olympics.com 访问受限（${error instanceof Error ? error.message : '未知错误'}）`,
+        )
+        return
+      }
 
       const encoding = ctx.state.encoding as string | undefined
 

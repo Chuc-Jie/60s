@@ -7,7 +7,17 @@ class ServiceExRate {
     return async (ctx) => {
       const currency = ctx.request.url.searchParams.get('currency') || 'CNY'
 
-      const data = await this.#fetch(currency)
+      let data: RateItem
+
+      try {
+        data = await this.#fetch(currency)
+      } catch (error) {
+        Common.upstreamUnavailable(
+          ctx.response,
+          `汇率数据源 open.er-api.com 连接失败（${error instanceof Error ? error.message : '未知错误'}）`,
+        )
+        return
+      }
 
       switch (ctx.state.encoding) {
         case 'text':
