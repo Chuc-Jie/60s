@@ -1,4 +1,5 @@
 import { Common, dayjs } from '../common.ts'
+import { resolvePlace, type StaticPlace } from './weather/city-data.ts'
 
 interface CityInfo {
   name: string
@@ -361,6 +362,35 @@ class ServiceWeather {
   }
 
   private async searchCity(location: string, city: string, province: string): Promise<CityInfo> {
+    const place = resolvePlace(location, province, city)
+
+    if (place) {
+      return this.toCityInfo(place)
+    }
+
+    return this.searchCityOnline(location, city, province)
+  }
+
+  private toCityInfo(place: StaticPlace): CityInfo {
+    const isMunicipality = ServiceWeather.#MUNICIPALITIES.has(place.province)
+    const provinceShort = place.province.replace(/市$/, '')
+    const cityShort = place.city.replace(/市$/, '')
+    const countyShort = place.county ? place.county.replace(/(新区|区|县|旗)$/, '') : ''
+
+    return {
+      name: place.county
+        ? `${isMunicipality ? provinceShort : cityShort}${countyShort}`
+        : isMunicipality
+          ? provinceShort
+          : cityShort,
+      province: place.province,
+      city: place.city,
+      county: place.county,
+      code: place.code,
+    }
+  }
+
+  private async searchCityOnline(location: string, city: string, province: string): Promise<CityInfo> {
     // 城市搜索接口只认不带行政区划后缀的地名（如「市中区」需要用「市中」而不是「中」查询），因此依次尝试原样、去掉末尾区/县/市/省
     const rawLocation = location.trim()
     const candidates = [

@@ -702,7 +702,7 @@ export const newsEndpoints: EndpointDoc[] = [
         name: 'query',
         type: 'string',
         default: '北京',
-        desc: '城市名，如 北京、上海、杭州；不传时依次取 city、province，最后回退北京',
+        desc: '城市名，可写省 / 市 / 区县，如 北京、汕头、潮阳、北京朝阳；不传时依次取 city、province，最后回退北京',
       },
       { name: 'city', type: 'string', desc: '城市名，query 未传时使用' },
       { name: 'province', type: 'string', desc: '省份名，只传省份时取该省的代表城市' },
@@ -811,7 +811,8 @@ export const newsEndpoints: EndpointDoc[] = [
   }
 }`,
     notes: [
-      '城市经腾讯天气城市接口（i.news.qq.com/city/like）解析，找不到城市时返回 HTTP 404。',
+      '城市名先在内置的行政区划名录（含港澳台）中解析，未收录时回退腾讯城市搜索接口（i.news.qq.com/city/like），仍找不到返回 HTTP 404。',
+      '支持区县与连写：潮阳 → 广东汕头潮阳区，北京朝阳 → 北京市朝阳区，只写省份（如 浙江）取省会。',
       'air_quality、sunrise 可能为 null；alerts 无预警时为空数组。',
     ],
   },
@@ -826,7 +827,7 @@ export const newsEndpoints: EndpointDoc[] = [
         name: 'query',
         type: 'string',
         default: '北京',
-        desc: '城市名，如 上海；不传时依次取 city、province，最后回退北京',
+        desc: '城市名，可写省 / 市 / 区县，如 上海、汕头、潮阳；不传时依次取 city、province，最后回退北京',
       },
       { name: 'city', type: 'string', desc: '城市名，query 未传时使用' },
       { name: 'province', type: 'string', desc: '省份名，只传省份时取该省的代表城市' },
