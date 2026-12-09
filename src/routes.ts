@@ -1,6 +1,6 @@
-import type { Hono } from 'hono'
-import { oak, type OakHandler } from './hono-compat/invoke.ts'
+import type { Context, Hono } from 'hono'
 import type { AppEnv } from './app.ts'
+import type { Env } from './types.ts'
 
 import { service60s } from './modules/60s.module.ts'
 import { service60sRss } from './modules/60s-rss.module.ts'
@@ -58,7 +58,7 @@ const serviceGoldPrice = new GoldPriceService()
 interface RouteDef {
   path: string
   /** 惰性实例化：与原入口一致，每次请求才调用 handle() */
-  factory: () => OakHandler
+  factory: () => (c: Context<Env>) => Response | Promise<Response | undefined> | undefined
 }
 
 /** 顺序与原 api/index.ts 的 routes 数组保持一致 */
@@ -164,6 +164,11 @@ export const ENDPOINTS: string[] = [...SITE_PATHS, ...ROUTES.filter((r) => !r.pa
 
 export function registerRoutes(app: Hono<AppEnv>) {
   for (const route of ROUTES) {
-    app.all(route.path, oak(route.factory))
+    app.all(route.path, async (c) => {
+      // 部分 handler 只在错误分支返回 Response，正常分支直接 return；与原入口「空 body 200」保持一致
+      const response = await route.factory()(c)
+
+      return response ?? c.body('', 200, { 'Content-Type': 'application/json; charset=utf-8' })
+    })
   }
 }

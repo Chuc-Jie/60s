@@ -1,31 +1,33 @@
-import { Common, dayjs, TZ_SHANGHAI } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, dayjs, TZ_SHANGHAI, json, text, markdown } from '../common.ts'
 import { load } from 'cheerio'
 
 class ServiceAINews {
   #cache = new Map<string, AINewsItem>()
 
   handle() {
-    return async (ctx) => {
-      const date = ctx.request.url.searchParams.get('date')
-      const all = ctx.request.url.searchParams.has('all')
+    return async (c: Context<Env>) => {
+      const date = c.req.query('date')
+      const all = c.req.query('all') !== undefined
       const data = await this.#fetch(date, all)
 
       const isToday = data.date === Common.localeDate(Date.now()).replace(/\//g, '-')
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text': {
-          ctx.response.body = `AI 资讯快报（${data.date}${isToday ? '，实时更新' : ''}）\n\n${
+          return text(c, `AI 资讯快报（${data.date}${isToday ? '，实时更新' : ''}）\n\n${
             data.news.length > 0
               ? data.news
                   .map((e, idx) => `${idx + 1}. ${e.title}\n\n${e.detail}（来自: ${e.source}）\n\n> 详情: ${e.link}`)
                   .join('\n\n')
               : '今日暂无重大 AI 资讯'
-          }`
+          }`)
           break
         }
 
         case 'markdown': {
-          ctx.response.body = `# AI 资讯快报\n\n> ${data.date}${isToday ? ' · 实时更新' : ''}\n\n${
+          return markdown(c, `# AI 资讯快报\n\n> ${data.date}${isToday ? ' · 实时更新' : ''}\n\n${
             data.news.length > 0
               ? data.news
                   .map(
@@ -34,14 +36,13 @@ class ServiceAINews {
                   )
                   .join('\n')
               : '*今日暂无重大 AI 资讯*'
-          }`
+          }`)
           break
         }
 
         case 'json':
         default: {
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
         }
       }
     }

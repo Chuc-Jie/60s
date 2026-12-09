@@ -1,21 +1,23 @@
 import { Buffer } from 'node:buffer'
-import { Common } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, json, text, markdown, argsRequired, param } from '../../common.ts'
 import qrcode, { type Params } from 'yaqrcode'
 
 class ServiceQRCode {
   handle() {
-    return async (ctx) => {
-      const text = await Common.getParam('text', ctx.request)
+    return async (c: Context<Env>) => {
+      const content = await param(c, 'text')
 
-      if (!text) {
-        return Common.requireArguments('text', ctx.response)
+      if (!content) {
+        return argsRequired(c, 'text')
       }
 
-      const size = await Common.getParam('size', ctx.request)
-      const level = await Common.getParam('level', ctx.request)
-      const type = await Common.getParam('type', ctx.request)
+      const size = await param(c, 'size')
+      const level = await param(c, 'level')
+      const type = await param(c, 'type')
 
-      const dataURI = qrcode(text, {
+      const dataURI = qrcode(content, {
         size: size ? Number.parseInt(size) : 256,
         errorCorrectLevel: (level || 'M').toUpperCase() as 'L' | 'M' | 'Q' | 'H',
         typeNumber: type ? (Number.parseInt(type) as Params['typeNumber']) : undefined,
@@ -23,21 +25,22 @@ class ServiceQRCode {
 
       const rawBase64 = dataURI.split(',')[1] || ''
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text': {
-          ctx.response.body = rawBase64
-          break
+          return text(c, rawBase64)
         }
 
         case 'markdown': {
-          ctx.response.body = `# 📱 二维码生成\n\n**内容**: ${text}\n\n**尺寸**: ${size || 256}px\n\n**纠错级别**: ${(level || 'M').toUpperCase()}\n\n![QR Code](${dataURI})`
-          break
+          return markdown(
+            c,
+            `# 📱 二维码生成\n\n**内容**: ${content}\n\n**尺寸**: ${size || 256}px\n\n**纠错级别**: ${(level || 'M').toUpperCase()}\n\n![QR Code](${dataURI})`,
+          )
         }
 
         case 'json': {
-          ctx.response.body = Common.buildJson({
+          return json(c, {
             mime_type: 'image/gif',
-            text: text,
+            text: content,
             base64: rawBase64,
             data_uri: dataURI,
           })
@@ -46,9 +49,7 @@ class ServiceQRCode {
 
         case 'image':
         default: {
-          ctx.response.headers.set('Content-Type', 'image/gif')
-          ctx.response.body = Buffer.from(rawBase64, 'base64')
-          break
+          return c.body(Buffer.from(rawBase64, 'base64'), 200, { 'Content-Type': 'image/gif' })
         }
       }
     }

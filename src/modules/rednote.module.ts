@@ -1,4 +1,6 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown } from '../common.ts'
 const xhsApiUrl = 'https://edith.xiaohongshu.com/api/sns/v1/search/hot_list'
 
 const xhsHeaders = {
@@ -16,7 +18,7 @@ const xhsHeaders = {
 
 class ServiceRednote {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const response = await fetch(xhsApiUrl, {
         method: 'GET',
         headers: xhsHeaders,
@@ -36,27 +38,26 @@ class ServiceRednote {
         }
       })
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text': {
-          ctx.response.body = `小红书实时热点\n\n${hotList
+          return text(c, `小红书实时热点\n\n${hotList
             .slice(0, 20)
             .map((e) => `${e.rank}. ${e.title} (${e.score})`)
-            .join('\n')}`
+            .join('\n')}`)
           break
         }
 
         case 'markdown': {
-          ctx.response.body = `# 小红书实时热点\n\n${hotList
+          return markdown(c, `# 小红书实时热点\n\n${hotList
             .slice(0, 20)
             .map((e) => `${e.rank}. [${e.title}](${e}) \`${e.score}\``)
-            .join('\n')}`
+            .join('\n')}`)
           break
         }
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(hotList)
-          break
+          return json(c, hotList)
       }
     }
   }

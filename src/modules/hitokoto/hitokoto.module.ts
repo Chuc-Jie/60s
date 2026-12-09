@@ -1,10 +1,12 @@
-import { Common } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, json, text, markdown, param } from '../../common.ts'
 import hitokotoData from './hitokoto.json' with { type: 'json' }
 
 class ServiceHitokoto {
   handle() {
-    return async (ctx) => {
-      const id = await Common.getParam('id', ctx.request)
+    return async (c: Context<Env>) => {
+      const id = await param(c, 'id')
       
       let result: string
       
@@ -14,27 +16,24 @@ class ServiceHitokoto {
         if (index >= 0 && index < hitokotoData.length) {
           result = hitokotoData[index]
         } else {
-          ctx.response.status = 404
-          ctx.response.body = Common.buildJson(null, 404, `未找到ID为 ${index} 的句子`)
-          return
+          
+          return json(c, null, 404, `未找到ID为 ${index} 的句子`)
         }
       } else {
         // 随机获取句子（默认行为）
         result = Common.randomItem(hitokotoData)
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = result
-          break
+          return text(c, result)
 
         case 'markdown':
-          ctx.response.body = `# 一言\n\n> ${result}\n\n---\n\n*第 ${hitokotoData.findIndex((item) => item === result) + 1} 条*`
-          break
+          return markdown(c, `# 一言\n\n> ${result}\n\n---\n\n*第 ${hitokotoData.findIndex((item) => item === result) + 1} 条*`)
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson({
+          return json(c, {
             index: hitokotoData.findIndex((item) => item === result),
             hitokoto: result,
           })

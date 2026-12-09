@@ -279,13 +279,26 @@ export function json(c: Context<Env>, data: unknown, code = 200, message = COMMO
 }
 
 /** 纯文本出口（终端/脚本友好） */
-export function text(c: Context<Env>, body: unknown) {
-  return c.body(String(body ?? ''), 200, { 'Content-Type': 'text/plain; charset=utf-8' })
+export function text(c: Context<Env>, body: unknown, status = 200) {
+  return c.body(String(body ?? ''), status as any, { 'Content-Type': 'text/plain; charset=utf-8' })
 }
 
 /** Markdown 出口（文档/展示友好） */
-export function markdown(c: Context<Env>, body: unknown) {
-  return c.body(String(body ?? ''), 200, { 'Content-Type': 'text/markdown; charset=utf-8' })
+export function markdown(c: Context<Env>, body: unknown, status = 200) {
+  return c.body(String(body ?? ''), status as any, { 'Content-Type': 'text/markdown; charset=utf-8' })
+}
+
+/** 读参数：先查 query，parseBody 时回退到 JSON body（供 POST 接口使用） */
+export async function param(c: Context<Env>, name: string, parseBody = false): Promise<string> {
+  const fromQuery = c.req.query(name)
+
+  if (fromQuery) return fromQuery
+  if (!parseBody) return ''
+
+  const body: any = await c.req.json().catch(() => ({}))
+  const value = body?.[name]
+
+  return value == null ? '' : String(value)
 }
 
 /** 必填参数校验失败时的 400 响应 */
@@ -308,4 +321,3 @@ export function upstreamUnavailable(c: Context<Env>, reason: string) {
 export function clientIP(c: Context<Env>): string {
   return c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || '127.0.0.1'
 }
-

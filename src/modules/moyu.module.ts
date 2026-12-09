@@ -1,5 +1,7 @@
 import chineseDays from 'chinese-days'
-import { Common, dayjs } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, dayjs, json, text, markdown, param } from '../common.ts'
 
 const { isHoliday, isWorkday, getDayDetail, getLunarDate, getSolarTerms, getLunarFestivals } = chineseDays
 
@@ -25,11 +27,11 @@ class ServiceMoyu {
   }
 
   handle() {
-    return async (ctx) => {
-      const dateParam = await Common.getParam('date', ctx.request)
+    return async (c: Context<Env>) => {
+      const dateParam = await param(c, 'date')
       const data = this.getCalendarInfo(dateParam)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text': {
           let body = '🐟 摸鱼办·打工人日历\n\n'
           body += `📆 ${data.date.gregorian} ${data.date.weekday}\n`
@@ -110,8 +112,7 @@ class ServiceMoyu {
           body += `\n💬 摸鱼格言\n`
           body += data.moyuQuote + '\n'
 
-          ctx.response.body = body
-          break
+          return text(c, body)
         }
 
         case 'markdown': {
@@ -192,14 +193,12 @@ class ServiceMoyu {
           body += `## 💬 摸鱼格言\n\n`
           body += `> ${data.moyuQuote}\n\n`
 
-          ctx.response.body = body
-          break
+          return markdown(c, body)
         }
 
         case 'json':
         default: {
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
         }
       }
     }

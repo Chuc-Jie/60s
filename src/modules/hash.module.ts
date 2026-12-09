@@ -1,15 +1,17 @@
 import { gzipSync, unzipSync, deflateSync, inflateSync, brotliCompressSync, brotliDecompressSync } from 'node:zlib'
 import crypto from 'node:crypto'
 import { Buffer } from 'node:buffer'
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, argsRequired, param } from '../common.ts'
 
 class ServiceHash {
   handle() {
-    return async (ctx) => {
-      const content = await Common.getParam('content', ctx.request, true)
+    return async (c: Context<Env>) => {
+      const content = await param(c, 'content', true)
 
       if (!content) {
-        return Common.requireArguments('content', ctx.response)
+        return argsRequired(c, 'content')
       }
 
       const data = {
@@ -42,21 +44,19 @@ class ServiceHash {
         },
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `Hash 等编码转换结果\n\n${Object.entries(data)
+          return text(c, `Hash 等编码转换结果\n\n${Object.entries(data)
             .map((e) => `${e[0]} => ${e[1]}`)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'markdown':
-          ctx.response.body = `# 🔐 Hash & 编码转换\n\n## 原始内容\n\n\`\`\`\n${data.source}\n\`\`\`\n\n## Hash 值\n\n**MD5**: \`${data.md5}\`\n\n**SHA1**: \`${data.sha.sha1}\`\n\n**SHA256**: \`${data.sha.sha256}\`\n\n**SHA512**: \`${data.sha.sha512}\`\n\n## 编码结果\n\n### Base64\n- **编码**: \`${data.base64.encoded}\`\n- **解码**: \`${data.base64.decoded}\`\n\n### URL\n- **编码**: \`${data.url.encoded}\`\n- **解码**: \`${data.url.decoded}\``
-          break
+          return markdown(c, `# 🔐 Hash & 编码转换\n\n## 原始内容\n\n\`\`\`\n${data.source}\n\`\`\`\n\n## Hash 值\n\n**MD5**: \`${data.md5}\`\n\n**SHA1**: \`${data.sha.sha1}\`\n\n**SHA256**: \`${data.sha.sha256}\`\n\n**SHA512**: \`${data.sha.sha512}\`\n\n## 编码结果\n\n### Base64\n- **编码**: \`${data.base64.encoded}\`\n- **解码**: \`${data.base64.decoded}\`\n\n### URL\n- **编码**: \`${data.url.encoded}\`\n- **解码**: \`${data.url.decoded}\``)
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

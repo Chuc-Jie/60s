@@ -634,6 +634,8 @@ const text = await res.text()
 | 7 | 路由方法 | 方法无关（除 OPTIONS/favicon） | `app.get` 只收 GET | 用 `app.all` 保持等价，**不要改成 `app.get`** |
 | 8 | 404 的 `Content-Type` | `application/json`（无 charset，见现状 `corsHeaders()`） | 自己写 `c.json` 决定 | 统一成带 charset（与 1 一致） |
 | 9 | 3xx 响应带不带 body | `writeHead + end`，无 body | `c.redirect()` 返回空 body 的 302 | 一致 |
+| 10 | `encoding=text` / `markdown` 的 Content-Type | `application/json; charset=utf-8`（历史怪癖） | 由 helper 决定 | **已改为正确类型**（`text/plain; charset=utf-8` / `text/markdown; charset=utf-8`），阶段 B 落地 |
+| 11 | POST body 参数 | 一律 400（`Common.getParam` 首次解析后忘记 return） | — | **已修复**：`param()` 助手返回 body 字段值；仍只支持 JSON body，form-urlencoded 与原实现一样不支持 |
 
 除 6 之外，建议全部"复刻现状"；差异 2/3/4 都不构成客户端可感知的破坏。
 
@@ -737,6 +739,41 @@ TOTAL 71  OK 61  DEGRADED 8  BAD 2
 2. `wrangler.toml` 仍指向已删除的 `cf-worker.ts`；Bun/Deno 入口尚未恢复 —— 属阶段 C。
 3. OPTIONS 预检多了 `Vary: Access-Control-Request-Headers`，CORS 头值分隔符与原来的 `GET, POST, OPTIONS` 已对齐，语义无影响。
 4. `CLAUDE.md` 仍在描述上游 Oak 架构（`src/app.ts` + `src/router.ts` + `src/middlewares/`），建议在阶段 B 结束后统一刷新。
+
+## 13. 阶段 B 实施记录（已完成）
+
+目标：51 个 `src/modules/**/*.module.ts` 全部从「伪造 Oak ctx」改为原生 Hono handler，删除兼容垫片。
+
+改动文件：
+
+| 文件 | 说明 |
+|---|---|
+| `src/types.ts` | 新增 `Env` 类型（`Variables: { encoding?: string }`），供全部 handler 的 `Context<Env>` 复用 |
+| `src/common.ts` | 新增七个助手：`json(c, data, code?, message?)`、`text(c, body, status?)`、`markdown(c, body, status?)`、`argsRequired(c, name)`、`upstreamUnavailable(c, reason)`、`clientIP(c)`、`param(c, name, parseBody?)`；`param()` 顺带修掉 `Common.getParam` 的 POST body 缺陷 |
+| 51 个模块 | `handle()` 返回 `(c: Context<Env>) => Response \| Promise<Response>`；`ctx.response.body = X` → `return json(c, X)` / `text(c, X)` / `markdown(c, X)` / `c.body(...)`；`ctx.response.status = N` 合并为响应的第二参数 |
+| `src/routes.ts` | `RouteDef.factory` 直接返回 Hono handler；`registerRoutes` 改为 `app.all(route.path, route.factory())`，外层 wrapper 兜住「只在错误分支 return」的旧写法（空 body 200） |
+| 删除 | `src/hono-compat/invoke.ts`、`src/hono-compat/oak-ctx.ts`、`src/handler.ts` |
+
+批量改写方式：用 TypeScript 编译器 API 写了一个一次性 codemod（AST 定位 `ctx.response.body/status/redirect`，按最近 `case` 标签判定编码分支，`status` 由紧随的 `body/redirect` 消费），而不是正则替换 —— 编码分支与状态码的配对需要语法归属，正则无法可靠处理。codemod 未入库。
+
+手工收尾的特殊点：
+
+1. `src/modules/60s-rss.module.ts`：`c.body(xml, 200, { 'Content-Type': 'application/xml' })`。
+2. `src/modules/60s.module.ts` image-proxy：`Headers` 对象不能直接传给 `c.body`（Hono 内部按可迭代对象处理会抛 `TypeError: v is not iterable`），先展开成 `Record<string, string>`；`ReadableStream` body 原样透传，node-server 走真流式。
+3. `src/modules/qrcode/qrcode.module.ts`：`Buffer.from(base64)` 直接作为 body + `image/gif`；局部变量 `text` 改名 `content`，避免遮蔽 helper `text()`。
+4. 三个 POST 模块（`fanyi` / `hash` / `og`）：改用 `await param(c, name, true)`，POST 从「一律 400」变成正常 200。
+5. `src/modules/password/password.module.ts`：`validateParams` 重构为返回错误文案或 `null` 的纯函数，handler 里 `return json(c, null, 400, invalid)`。
+6. `src/modules/whois.module.ts` / `src/modules/maoyan/maoyan.module.ts`：把「先设 `ctx.response.body` 再裸 `return`」的分支改成直接 `return` 响应。
+
+验收结果：
+
+- `pnpm exec tsc --noEmit` 0 错误。
+- `pnpm run smoke` → `TOTAL 71 OK 62 DEGRADED 7 BAD 2`；BAD 2 与基线同为上游抖动（rednote、lyric），DEGRADED 少 1 条是 exchange-rate 这次上游正常返回。
+- 特殊响应实测 9 项全过：`image` 302、`image-proxy` `image/png` 306437 字节、`qrcode` GIF、RSS `application/xml`、`ncm-rank/:id` 路径参数、静态路径优先、404 文案、OPTIONS 204 + 三个 CORS 头、`encoding=text`。
+- `POST /v2/fanyi`、`/v2/hash`、`/v2/og`（JSON body）全部 200。
+
+已知遗留：多数模块里 `return X(...)` 之后仍保留着不可达的 `break`（约 80 处），是 codemod 保守处理的结果，不影响编译与运行，可随下次改动清理。`CLAUDE.md` 待阶段 C 统一刷新。
+
 
 
 

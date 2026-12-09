@@ -1,34 +1,33 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, argsRequired, param } from '../common.ts'
 
 class ServiceBaike {
   handle() {
-    return async (ctx) => {
-      const word = await Common.getParam('word', ctx.request)
+    return async (c: Context<Env>) => {
+      const word = await param(c, 'word')
 
       if (!word) {
-        return Common.requireArguments('word', ctx.response)
+        return argsRequired(c, 'word')
       }
 
       try {
         const data = await this.#fetch(word)
 
-        switch (ctx.state.encoding) {
+        switch (c.get('encoding')) {
           case 'text':
-            ctx.response.body = `${data.title}: ${data.abstract} (详情: ${data.link})`
-            break
+            return text(c, `${data.title}: ${data.abstract} (详情: ${data.link})`)
 
           case 'markdown':
-            ctx.response.body = `# 📖 ${data.title}\n\n${data.description ? `> ${data.description}\n\n` : ''}${data.cover ? `![${data.title}](${data.cover})\n\n` : ''}## 摘要\n\n${data.abstract}\n\n${data.has_other ? '**注**: 该词条有其他义项\n\n' : ''}[查看完整词条](${data.link})`
-            break
+            return markdown(c, `# 📖 ${data.title}\n\n${data.description ? `> ${data.description}\n\n` : ''}${data.cover ? `![${data.title}](${data.cover})\n\n` : ''}## 摘要\n\n${data.abstract}\n\n${data.has_other ? '**注**: 该词条有其他义项\n\n' : ''}[查看完整词条](${data.link})`)
 
           case 'json':
           default:
-            ctx.response.body = Common.buildJson(data)
-            break
+            return json(c, data)
         }
       } catch {
-        ctx.response.status = 404
-        ctx.response.body = Common.buildJson(null, 404, '未找到相关词条')
+        
+        return json(c, null, 404, '未找到相关词条')
       }
     }
   }

@@ -1,4 +1,6 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, argsRequired } from '../common.ts'
 import whois from 'whois-raw'
 
 // ============== 类型定义 ==============
@@ -747,20 +749,21 @@ class ServiceWhois {
   }
 
   handle() {
-    return async (ctx) => {
-      const domain = ctx.request.url.searchParams.get('domain')?.trim()
+    return async (c: Context<Env>) => {
+      const domain = c.req.query('domain')?.trim()
 
       if (!domain) {
-        return Common.requireArguments('domain', ctx.response)
+        return argsRequired(c, 'domain')
       }
 
       try {
         const data = await this.fetchWhois(domain)
-        this.formatResponse(ctx, data)
+
+        return this.formatResponse(c, data)
       } catch (e: any) {
         console.error('[whois]', e)
-        ctx.response.status = 400
-        ctx.response.body = Common.buildJson(null, 400, e.message || 'WHOIS 查询失败')
+
+        return json(c, null, 400, e.message || 'WHOIS 查询失败')
       }
     }
   }
@@ -768,19 +771,17 @@ class ServiceWhois {
   /**
    * 格式化响应
    */
-  private formatResponse(ctx: any, data: WhoisData): void {
-    switch (ctx.state.encoding) {
+  private formatResponse(c: Context<Env>, data: WhoisData): Response {
+    switch (c.get('encoding')) {
       case 'text':
-        ctx.response.body = this.formatText(data)
-        break
+        return text(c, this.formatText(data))
 
       case 'markdown':
-        ctx.response.body = this.formatMarkdown(data)
-        break
+        return markdown(c, this.formatMarkdown(data))
 
       case 'json':
       default:
-        ctx.response.body = Common.buildJson(data)
+        return json(c, data)
     }
   }
 

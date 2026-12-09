@@ -1,10 +1,12 @@
-import { Common } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, json, text, markdown, param } from '../../common.ts'
 import luckData from './luck.json' with { type: 'json' }
 
 class ServiceLuck {
   handle() {
-    return async (ctx) => {
-      const id = await Common.getParam('id', ctx.request)
+    return async (c: Context<Env>) => {
+      const id = await param(c, 'id')
       
       let result: any
       
@@ -22,9 +24,8 @@ class ServiceLuck {
             luck_tip_index: tip_index,
           }
         } else {
-          ctx.response.status = 404
-          ctx.response.body = Common.buildJson(null, 404, `未找到ID为 ${index} 的运势`)
-          return
+          
+          return json(c, null, 404, `未找到ID为 ${index} 的运势`)
         }
       } else {
         // 随机获取运势（默认行为）
@@ -39,19 +40,16 @@ class ServiceLuck {
         }
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `${result.luck_desc}: ${result.luck_tip}`
-          break
+          return text(c, `${result.luck_desc}: ${result.luck_tip}`)
 
         case 'markdown':
-          ctx.response.body = `# 🍀 今日运势\n\n## ${result.luck_desc}\n\n> ${result.luck_tip}\n\n**运势等级**: ${result.luck_rank}/10`
-          break
+          return markdown(c, `# 🍀 今日运势\n\n## ${result.luck_desc}\n\n> ${result.luck_tip}\n\n**运势等级**: ${result.luck_rank}/10`)
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(result)
-          break
+          return json(c, result)
       }
     }
   }

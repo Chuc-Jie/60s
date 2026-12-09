@@ -1,29 +1,30 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown } from '../common.ts'
 
 class ServiceBili {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const data = await this.#fetch()
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `B站实时热搜\n\n${data
+          return text(c, `B站实时热搜\n\n${data
             .map((e, i) => `${i + 1}. ${e.title}`)
             .slice(0, 20)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'markdown':
-          ctx.response.body = `# B站实时热搜\n\n${data
+          return markdown(c, `# B站实时热搜\n\n${data
             .slice(0, 20)
             .map((e, i) => `${i + 1}. [${e.title}](${e.link})`)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

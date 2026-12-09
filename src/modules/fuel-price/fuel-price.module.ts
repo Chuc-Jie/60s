@@ -1,6 +1,8 @@
 import regions from './regions.json' with { type: 'json' }
 import { load } from 'cheerio'
-import { Common } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, json, text, markdown, upstreamUnavailable } from '../../common.ts'
 
 type FuelRegion = (typeof regions)[number]
 
@@ -39,16 +41,14 @@ class ServiceFuelPrice {
   private readonly CACHE_TTL_MS = 60 * 60 * 1000
 
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       try {
-        const queryRegion = ctx.request.url.searchParams.get('region') || '北京'
-        const forceUpdate = !!ctx.request.url.searchParams.get('force-update')
+        const queryRegion = c.req.query('region') || '北京'
+        const forceUpdate = !!c.req.query('force-update')
         const target = sortedRegion.find((e) => e.region.endsWith(queryRegion))
 
         if (!target) {
-          ctx.response.status = 400
-          ctx.response.body = Common.buildJson(null, 400, `暂不支持 ${queryRegion} 区域查询`)
-          return
+          return json(c, null, 400, `暂不支持 ${queryRegion} 区域查询`)
         }
 
         const { items, trend, ts } = await this.#fetch(target, forceUpdate)
@@ -64,30 +64,35 @@ class ServiceFuelPrice {
 
         const trendText = data.trend ? `\n\n${data.trend.description}` : ''
 
-        switch (ctx.state.encoding) {
+        switch (c.get('encoding')) {
           case 'text': {
-            ctx.response.body = `今日油价 (${queryRegion})\n\n${data.items
-              .map((e) => `${e.name}: ${e.price_desc}`)
-              .join('\n')}${trendText}\n\n更新时间: ${data.updated}`
+            return text(
+              c,
+              `今日油价 (${queryRegion})\n\n${data.items
+                .map((e) => `${e.name}: ${e.price_desc}`)
+                .join('\n')}${trendText}\n\n更新时间: ${data.updated}`,
+            )
             break
           }
 
           case 'markdown': {
-            ctx.response.body = `# 今日油价 (${queryRegion})\n\n${data.items
-              .map((e) => `- **${e.name}**: ${e.price_desc}`)
-              .join('\n')}${data.trend ? `\n\n> ${data.trend.description}` : ''}\n\n更新时间: ${data.updated}`
+            return markdown(
+              c,
+              `# 今日油价 (${queryRegion})\n\n${data.items
+                .map((e) => `- **${e.name}**: ${e.price_desc}`)
+                .join('\n')}${data.trend ? `\n\n> ${data.trend.description}` : ''}\n\n更新时间: ${data.updated}`,
+            )
             break
           }
 
           case 'json':
           default: {
-            ctx.response.body = Common.buildJson(data)
-            break
+            return json(c, data)
           }
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : '未知错误'
-        Common.upstreamUnavailable(ctx.response, `油价数据源 qiyoujiage.com 无法访问（${message}）`)
+        return upstreamUnavailable(c, `油价数据源 qiyoujiage.com 无法访问（${message}）`)
       }
     }
   }

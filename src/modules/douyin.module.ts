@@ -1,32 +1,33 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown } from '../common.ts'
 
 class ServiceDouyin {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const data = await this.#fetch()
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `抖音实时热搜\n\n${data
+          return text(c, `抖音实时热搜\n\n${data
             .map((e, idx) => `${idx + 1}. ${e.title}`)
             .slice(0, 20)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'markdown':
-          ctx.response.body = `# 抖音实时热搜\n\n${data
+          return markdown(c, `# 抖音实时热搜\n\n${data
             .slice(0, 20)
             .map(
               (e, idx) =>
                 `### ${idx + 1}. [${e.title}](${e.link}) \`热度: ${e.hot_value}\`\n\n${e.cover ? `![${e.title}](${e.cover})\n\n` : ''}---\n`,
             )
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

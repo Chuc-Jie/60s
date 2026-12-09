@@ -1,11 +1,13 @@
-import { Common } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, json, text, markdown, param } from '../../common.ts'
 import dadJokeList from './dad-joke.json' with { type: 'json' }
 
 class ServiceDadJoke {
 
   handle() {
-    return async (ctx) => {
-      const id = await Common.getParam('id', ctx.request)
+    return async (c: Context<Env>) => {
+      const id = await param(c, 'id')
 
       let result: string
 
@@ -15,27 +17,24 @@ class ServiceDadJoke {
         if (index >= 0 && index < dadJokeList.length) {
           result = dadJokeList[index]
         } else {
-          ctx.response.status = 404
-          ctx.response.body = Common.buildJson(null, 404, `未找到 ID 为 ${index} 的冷笑话`)
-          return
+          
+          return json(c, null, 404, `未找到 ID 为 ${index} 的冷笑话`)
         }
       } else {
         // 随机获取冷笑话（默认行为）
         result = Common.randomItem(dadJokeList)
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = result
-          break
+          return text(c, result)
 
         case 'markdown':
-          ctx.response.body = `# 😂 Dad Joke\n\n${result}\n\n---\n\n*#${dadJokeList.findIndex((item) => item === result) + 1}*`
-          break
+          return markdown(c, `# 😂 Dad Joke\n\n${result}\n\n---\n\n*#${dadJokeList.findIndex((item) => item === result) + 1}*`)
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson({
+          return json(c, {
             index: dadJokeList.findIndex((item) => item === result),
             content: result,
           })

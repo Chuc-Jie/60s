@@ -1,4 +1,6 @@
-import { Common, dayjs } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, dayjs, json, text, markdown } from '../common.ts'
 
 interface BingItem {
   title: string
@@ -16,36 +18,30 @@ class ServiceBing {
   #cache = new Map<string, BingItem>()
 
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const data = await this.#fetch()
 
       if (!data) {
-        ctx.response.status = 500
-        ctx.response.body = Common.buildJson(null, 500, '获取数据失败，可能是部署区域无法获取到 CN Bing 的数据')
-        return
+        
+        return json(c, null, 500, '获取数据失败，可能是部署区域无法获取到 CN Bing 的数据')
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = data.cover || ''
-          break
+          return text(c, data.cover || '')
 
         case 'markdown':
-          ctx.response.body = `# ${data.title || '必应每日壁纸'}\n\n${data.headline ? `## ${data.headline}\n\n` : ''}${data.description ? `${data.description}\n\n` : ''}![${data.title}](${data.cover})\n\n${data.copyright ? `*${data.copyright}*` : ''}`
-          break
+          return markdown(c, `# ${data.title || '必应每日壁纸'}\n\n${data.headline ? `## ${data.headline}\n\n` : ''}${data.description ? `${data.description}\n\n` : ''}![${data.title}](${data.cover})\n\n${data.copyright ? `*${data.copyright}*` : ''}`)
 
         case 'image-4k':
-          ctx.response.redirect(data.cover_4k || data.cover || '')
-          break
+          return c.redirect(data.cover_4k || data.cover || '', 302)
 
         case 'image':
-          ctx.response.redirect(data.cover || '')
-          break
+          return c.redirect(data.cover || '', 302)
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

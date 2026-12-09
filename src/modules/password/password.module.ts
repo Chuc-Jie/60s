@@ -1,4 +1,6 @@
-import { Common } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, json, text, markdown, argsRequired, param } from '../../common.ts'
 import commonPasswordsData from './passwords.json' with { type: 'json' }
 
 interface PasswordParams {
@@ -66,14 +68,14 @@ class ServicePassword {
   private readonly AMBIGUOUS_CHARS = '{}[]()/\\\'"`~,;.<>'
 
   handle() {
-    return async (ctx) => {
-      const length = await Common.getParam('length', ctx.request)
-      const includeNumbers = await Common.getParam('numbers', ctx.request)
-      const includeSymbols = await Common.getParam('symbols', ctx.request)
-      const includeLowercase = await Common.getParam('lowercase', ctx.request)
-      const includeUppercase = await Common.getParam('uppercase', ctx.request)
-      const excludeSimilar = (await Common.getParam('exclude_similar', ctx.request)) || 'true'
-      const excludeAmbiguous = (await Common.getParam('exclude_ambiguous', ctx.request)) || 'true'
+    return async (c: Context<Env>) => {
+      const length = await param(c, 'length')
+      const includeNumbers = await param(c, 'numbers')
+      const includeSymbols = await param(c, 'symbols')
+      const includeLowercase = await param(c, 'lowercase')
+      const includeUppercase = await param(c, 'uppercase')
+      const excludeSimilar = (await param(c, 'exclude_similar')) || 'true'
+      const excludeAmbiguous = (await param(c, 'exclude_ambiguous')) || 'true'
 
       const params = this.parsePasswordParams({
         length,
@@ -85,58 +87,50 @@ class ServicePassword {
         excludeAmbiguous,
       })
 
-      if (!this.validateParams(params, ctx)) {
-        return
+      const invalid = this.validateParams(params)
+
+      if (invalid) {
+        return json(c, null, 400, invalid)
       }
 
       const result = this.generatePassword(params)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text-detail':
-          ctx.response.body = this.formatPasswordAsText(result)
-          break
+          return text(c, this.formatPasswordAsText(result))
         case 'text':
-          ctx.response.body = result.password
-          break
+          return text(c, result.password)
         case 'markdown':
-          ctx.response.body = this.formatPasswordAsMarkdown(result)
-          break
+          return markdown(c, this.formatPasswordAsMarkdown(result))
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(result)
-          break
+          return json(c, result)
       }
     }
   }
 
   handleCheck() {
-    return async (ctx) => {
-      const password = await Common.getParam('password', ctx.request)
+    return async (c: Context<Env>) => {
+      const password = await param(c, 'password')
 
       if (!password) {
-        Common.requireArguments(['password'], ctx.response)
-        return
+        return argsRequired(c, ['password'])
       }
 
       if (password.length > 128) {
-        ctx.response.status = 400
-        ctx.response.body = Common.buildJson(null, 400, '密码长度不能超过 128 个字符')
-        return
+        return json(c, null, 400, '密码长度不能超过 128 个字符')
       }
 
       const result = this.checkPasswordStrength(password)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = this.formatStrengthAsText(result)
-          break
+          return text(c, this.formatStrengthAsText(result))
         case 'markdown':
-          ctx.response.body = this.formatStrengthAsMarkdown(result)
-          break
+          return markdown(c, this.formatStrengthAsMarkdown(result))
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(result)
-          break
+          return json(c, result)
       }
     }
   }
@@ -153,20 +147,16 @@ class ServicePassword {
     }
   }
 
-  private validateParams(params: PasswordParams, ctx: any): boolean {
+  private validateParams(params: PasswordParams): string | null {
     if (Number.isNaN(params.length) || params.length < 4 || params.length > 128) {
-      ctx.response.status = 400
-      ctx.response.body = Common.buildJson(null, 400, '密码长度必须在 4-128 之间')
-      return false
+      return '密码长度必须在 4-128 之间'
     }
 
     if (!params.includeNumbers && !params.includeSymbols && !params.includeLowercase && !params.includeUppercase) {
-      ctx.response.status = 400
-      ctx.response.body = Common.buildJson(null, 400, '至少需要包含一种字符类型（数字、符号、小写字母、大写字母）')
-      return false
+      return '至少需要包含一种字符类型（数字、符号、小写字母、大写字母）'
     }
 
-    return true
+    return null
   }
 
   private generatePassword(params: PasswordParams): PasswordResult {
@@ -673,7 +663,10 @@ ${result.generation_info.time_to_crack}
         ? result.recommendations.map((r) => `- ${r}`).join('\n')
         : '- 密码强度已经很好！'
 
-    const tips = result.security_tips.slice(0, 5).map((t) => `- ${t}`).join('\n')
+    const tips = result.security_tips
+      .slice(0, 5)
+      .map((t) => `- ${t}`)
+      .join('\n')
 
     return `# 🛡️ 密码强度检测
 

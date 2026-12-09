@@ -1,5 +1,7 @@
 import dayjs from 'dayjs'
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, param } from '../common.ts'
 const HN_BASE_URL: string = 'https://hacker-news.firebaseio.com/v0'
 const DEFAULT_LIMIT_SIZE: number = 10
 const DEFAULT_MAX_LIMIT_SIZE: number = 35
@@ -10,46 +12,44 @@ class ServiceHackerNews {
   private readonly CACHE_TTL_MS = 10 * 60 * 1000
 
   handle(type: HackerNewsType = 'top') {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const isValidType = Object.keys(HackerNewsTypeMap).includes(type)
 
       if (!isValidType) {
-        ctx.response.status = 400
-        ctx.response.body = Common.buildJson(null, 400, `暂不支持 ${type} 文章类型查询`)
-        return
+        
+        return json(c, null, 400, `暂不支持 ${type} 文章类型查询`)
       }
       // 查询数限制
-      let limit = Number.parseInt(await Common.getParam('limit', ctx.request)) || DEFAULT_LIMIT_SIZE
+      let limit = Number.parseInt(await param(c, 'limit')) || DEFAULT_LIMIT_SIZE
       limit = Math.min(limit, DEFAULT_MAX_LIMIT_SIZE)
 
       // 是否需要强制刷新缓存
-      const forceUpdate = !!(await Common.getParam('force-update', ctx.request))
+      const forceUpdate = !!(await param(c, 'force-update'))
 
       const data = await this.#fetch(type, limit, forceUpdate)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text': {
-          ctx.response.body = `Hacker News（${HackerNewsTypeMap[type]}）\n\n${data
+          return text(c, `Hacker News（${HackerNewsTypeMap[type]}）\n\n${data
             .map((e, idx) => `${idx + 1}. ${e.title}\n${e.score} points by ${e.author}\n${e.link}\n${e.created}`)
             .slice(0, 20)
-            .join('\n\n')}`
+            .join('\n\n')}`)
           break
         }
 
         case 'markdown': {
-          ctx.response.body = `# Hacker News - ${HackerNewsTypeMap[type]}\n\n${data
+          return markdown(c, `# Hacker News - ${HackerNewsTypeMap[type]}\n\n${data
             .map(
               (e, idx) =>
                 `### ${idx + 1}. [${e.title}](${e.link || `https://news.ycombinator.com/item?id=${e.id}`})\n\n**${e.score}** points by **${e.author}** · ${e.created}\n\n---\n`,
             )
-            .join('\n')}`
+            .join('\n')}`)
           break
         }
 
         case 'json':
         default: {
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
         }
       }
     }

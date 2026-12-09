@@ -1,4 +1,6 @@
-import { Common } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, json, param, text, markdown } from '../../common.ts'
 import questionsData from './awesome-js.json' with { type: 'json' }
 
 interface JavaScriptQuestion {
@@ -12,9 +14,8 @@ interface JavaScriptQuestion {
 
 class ServiceAwesomeJs {
   handle() {
-    return async (ctx) => {
-      const request = ctx.request
-      const id = await Common.getParam('id', request)
+    return async (c: Context<Env>) => {
+      const id = await param(c, 'id')
 
       let result: JavaScriptQuestion
 
@@ -23,9 +24,7 @@ class ServiceAwesomeJs {
         const question = questionsData.find((q) => q.id === questionId)
 
         if (!question) {
-          ctx.response.status = 404
-          ctx.response.body = Common.buildJson(null, 404, `未找到 ID 为 ${questionId} 的问题`)
-          return
+          return json(c, null, 404, `未找到 ID 为 ${questionId} 的问题`)
         }
 
         result = question
@@ -33,19 +32,16 @@ class ServiceAwesomeJs {
         result = Common.randomItem(questionsData)
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = this.formatQuestionText(result)
-          break
+          return text(c, this.formatQuestionText(result))
 
         case 'markdown':
-          ctx.response.body = this.formatQuestionMarkdown(result)
-          break
+          return markdown(c, this.formatQuestionMarkdown(result))
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(result)
-          break
+          return json(c, result)
       }
     }
   }

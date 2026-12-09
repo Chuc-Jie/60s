@@ -1,32 +1,33 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown } from '../common.ts'
 
 class ServiceZhihuHot {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const data = await this.#fetch()
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `知乎实时热搜\n\n${data
+          return text(c, `知乎实时热搜\n\n${data
             .map((e, i) => `${i + 1}. ${e.title} (${e.hot_value_desc})`)
             .slice(0, 20)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'markdown':
-          ctx.response.body = `# 知乎实时热搜\n\n${data
+          return markdown(c, `# 知乎实时热搜\n\n${data
             .slice(0, 20)
             .map(
               (e, i) =>
                 `### ${i + 1}. [${e.title}](${e.link}) \`${e.hot_value_desc}\`\n\n${e.detail ? `${e.detail}\n\n` : ''}${e.cover ? `![${e.title}](${e.cover})\n\n` : ''}---\n`,
             )
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

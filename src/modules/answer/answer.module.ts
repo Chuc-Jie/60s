@@ -1,10 +1,12 @@
-import { Common } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, json, text, markdown, param } from '../../common.ts'
 import answerData from './answer.json' with { type: 'json' }
 
 class ServiceAnswer {
   handle() {
-    return async (ctx) => {
-      const id = await Common.getParam('id', ctx.request)
+    return async (c: Context<Env>) => {
+      const id = await param(c, 'id')
 
       let result: any
 
@@ -14,27 +16,24 @@ class ServiceAnswer {
         if (index >= 0 && index < answerData.length) {
           result = answerData[index]
         } else {
-          ctx.response.status = 404
-          ctx.response.body = Common.buildJson(null, 404, `未找到ID为 ${index} 的答案`)
-          return
+          
+          return json(c, null, 404, `未找到ID为 ${index} 的答案`)
         }
       } else {
         // 随机获取答案（默认行为）
         result = Common.randomItem(answerData)
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = result.answer
-          break
+          return text(c, result.answer)
 
         case 'markdown':
-          ctx.response.body = `# 答案之书\n\n## ${result.answer}\n\n---\n\n*第 ${answerData.findIndex((item) => item === result) + 1} 条答案*`
-          break
+          return markdown(c, `# 答案之书\n\n## ${result.answer}\n\n---\n\n*第 ${answerData.findIndex((item) => item === result) + 1} 条答案*`)
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson({
+          return json(c, {
             ...result,
             index: answerData.findIndex((item) => item === result),
           })

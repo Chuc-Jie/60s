@@ -1,9 +1,11 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, param } from '../common.ts'
 
 class ServiceChemical {
   handle() {
-    return async (ctx) => {
-      const id = await Common.getParam('id', ctx.request)
+    return async (c: Context<Env>) => {
+      const id = await param(c, 'id')
 
       const finalId = id || Common.randomInt(1, 60_000_000).toString()
 
@@ -36,19 +38,16 @@ class ServiceChemical {
         monoisotopicMass: toFixedNumber(toNumber(massData.MonoisotopicMass), 3),
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `化学元素信息\n名称: ${result.name}\n分子式: ${result.formula}\n质量: ${result.mass}\n单同位素质量: ${result.monoisotopicMass}`
-          break
+          return text(c, `化学元素信息\n名称: ${result.name}\n分子式: ${result.formula}\n质量: ${result.mass}\n单同位素质量: ${result.monoisotopicMass}`)
 
         case 'markdown':
-          ctx.response.body = `# 🧪 化学物质信息\n\n## ${result.name}\n\n**分子式**: ${result.formula}\n\n**质量**: ${result.mass}\n\n**单同位素质量**: ${result.monoisotopicMass}\n\n![结构式](${result.image})\n\n*ID: ${result.id}*`
-          break
+          return markdown(c, `# 🧪 化学物质信息\n\n## ${result.name}\n\n**分子式**: ${result.formula}\n\n**质量**: ${result.mass}\n\n**单同位素质量**: ${result.monoisotopicMass}\n\n![结构式](${result.image})\n\n*ID: ${result.id}*`)
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(result)
-          break
+          return json(c, result)
       }
     }
   }

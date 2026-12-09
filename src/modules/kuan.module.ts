@@ -1,5 +1,7 @@
 import dayjs from 'dayjs'
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, upstreamUnavailable } from '../common.ts'
 
 interface CoolApkRawItem {
   id: number
@@ -67,41 +69,41 @@ interface KuanApiResponse {
 
 class ServiceKuan {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       let data: KuanApiResponse
 
       try {
         data = await this.#fetch()
       } catch (error) {
-        Common.upstreamUnavailable(
-          ctx.response,
+        return upstreamUnavailable(
+          c,
           `酷安接口鉴权失效，X-App-Token 已过期或被封禁（${error instanceof Error ? error.message : '未知错误'}）`,
         )
-        return
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text': {
           const items = data.topics.map((item, idx) => `${idx + 1}. ${item.title}`).join('\n')
-          ctx.response.body = `酷安热门话题n\n${items}`
-          break
+          return text(c, `酷安热门话题n\n${items}`)
         }
 
         case 'markdown': {
-          ctx.response.body = `# 📱 酷安热门话题\n\n${data.topics
-            .slice(0, 20)
-            .map(
-              (item, idx) =>
-                `### ${idx + 1}. [${item.title}](${item.url})\n\n${item.description ? `${item.description}\n\n` : ''}${item.cover ? `![${item.title}](${item.cover})\n\n` : ''}📊 **热度**: ${item.hotness} | 👥 **关注**: ${item.followers} | 💬 **评论**: ${item.comments} | ⭐ **评分**: ${item.rating.score} (${item.rating.total}人)\n\n---`,
-            )
-            .join('\n\n')}\n\n*更新时间: ${data.updated}*`
+          return markdown(
+            c,
+            `# 📱 酷安热门话题\n\n${data.topics
+              .slice(0, 20)
+              .map(
+                (item, idx) =>
+                  `### ${idx + 1}. [${item.title}](${item.url})\n\n${item.description ? `${item.description}\n\n` : ''}${item.cover ? `![${item.title}](${item.cover})\n\n` : ''}📊 **热度**: ${item.hotness} | 👥 **关注**: ${item.followers} | 💬 **评论**: ${item.comments} | ⭐ **评分**: ${item.rating.score} (${item.rating.total}人)\n\n---`,
+              )
+              .join('\n\n')}\n\n*更新时间: ${data.updated}*`,
+          )
           break
         }
 
         case 'json':
         default: {
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
         }
       }
     }

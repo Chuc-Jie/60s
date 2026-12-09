@@ -1,43 +1,49 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, upstreamUnavailable } from '../common.ts'
 
 class ServiceExRate {
   #cache = new Map<string, RateItem>()
 
   handle() {
-    return async (ctx) => {
-      const currency = ctx.request.url.searchParams.get('currency') || 'CNY'
+    return async (c: Context<Env>) => {
+      const currency = c.req.query('currency') || 'CNY'
 
       let data: RateItem
 
       try {
         data = await this.#fetch(currency)
       } catch (error) {
-        Common.upstreamUnavailable(
-          ctx.response,
+        return upstreamUnavailable(
+          c,
           `汇率数据源 open.er-api.com 连接失败（${error instanceof Error ? error.message : '未知错误'}）`,
         )
-        return
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `${Common.localeDate()} 的 ${currency} 汇率\n\n${data.rates
-            .slice(0, 20)
-            .map((e) => `${e.currency} => ${e.rate}`)
-            .join('\n')}`
+          return text(
+            c,
+            `${Common.localeDate()} 的 ${currency} 汇率\n\n${data.rates
+              .slice(0, 20)
+              .map((e) => `${e.currency} => ${e.rate}`)
+              .join('\n')}`,
+          )
           break
 
         case 'markdown':
-          ctx.response.body = `# ${currency} 汇率\n\n> 更新时间: ${data.updated}\n\n| 货币 | 汇率 |\n|------|------|\n${data.rates
-            .slice(0, 30)
-            .map((e) => `| **${e.currency}** | ${e.rate.toFixed(4)} |`)
-            .join('\n')}\n\n*下次更新: ${data.next_updated}*`
+          return markdown(
+            c,
+            `# ${currency} 汇率\n\n> 更新时间: ${data.updated}\n\n| 货币 | 汇率 |\n|------|------|\n${data.rates
+              .slice(0, 30)
+              .map((e) => `| **${e.currency}** | ${e.rate.toFixed(4)} |`)
+              .join('\n')}\n\n*下次更新: ${data.next_updated}*`,
+          )
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

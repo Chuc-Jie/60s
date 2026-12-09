@@ -1,4 +1,6 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown } from '../common.ts'
 
 type DoubanCategory = 'movie' | 'tv_chinese' | 'tv_global' | 'show_chinese' | 'show_global'
 
@@ -103,35 +105,34 @@ class ServiceDoubanWeekly {
   private readonly CACHE_TTL = 60 * 60 * 1000 // 1 hour
 
   handle(category: DoubanCategory) {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const config = CATEGORY_CONFIG[category]
       const data = await this.#fetch(category)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `豆瓣${config.title}\n\n${data
+          return text(c, `豆瓣${config.title}\n\n${data
             .map((e) => {
               const trend = e.rank_change ? `${TREND_SYMBOL[e.trend]}${Math.abs(e.rank_change)}` : TREND_SYMBOL[e.trend]
               const rating = e.rating ? `⭐${e.rating}` : '暂无评分'
               return `${e.rank}. ${e.title} ${rating} ${trend}\n   ${e.card_subtitle}`
             })
-            .join('\n')}\n\n数据来源：豆瓣`
+            .join('\n')}\n\n数据来源：豆瓣`)
           break
 
         case 'markdown':
-          ctx.response.body = `# ${config.emoji} 豆瓣${config.title}\n\n| 排名 | 名称 | 评分 | 好评率 | 简介 | 趋势 |\n|------|------|------|--------|------|------|\n${data
+          return markdown(c, `# ${config.emoji} 豆瓣${config.title}\n\n| 排名 | 名称 | 评分 | 好评率 | 简介 | 趋势 |\n|------|------|------|--------|------|------|\n${data
             .map((e) => {
               const trend = e.rank_change ? `${TREND_SYMBOL[e.trend]}${Math.abs(e.rank_change)}` : TREND_SYMBOL[e.trend]
               const rating = e.rating ? `⭐${e.rating}` : '暂无'
               return `| ${e.rank} | [${e.title}](${e.url}) | ${rating} (${e.rating_count}人) | ${e.good_rate}% | ${e.card_subtitle} | ${trend} |`
             })
-            .join('\n')}\n\n*数据来源: 豆瓣*`
+            .join('\n')}\n\n*数据来源: 豆瓣*`)
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }
