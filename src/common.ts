@@ -1,7 +1,9 @@
 import pkg from '../package.json' with { type: 'json' }
 import crypto from 'node:crypto'
 import { Buffer } from 'node:buffer'
+import type { Context } from 'hono'
 import { COMMON_MSG, config } from './config.ts'
+import type { Env } from './types.ts'
 
 import type { BinaryToTextEncoding } from 'node:crypto'
 import _dayjs from 'dayjs'
@@ -261,3 +263,49 @@ export class Common {
     return null
   }
 }
+
+/**
+ * ============ Hono 响应助手 ============
+ *
+ * 阶段 B 起模块直接返回 Hono Response，不再往 Oak 兼容 ctx 上赋值。
+ * 这些助手统一了状态码、Content-Type 与 buildJson 包装，模块内只需选择编码出口。
+ */
+
+/** JSON 出口：与原先 Common.buildJson + ctx.response.body 完全等价（含 __debug__ 开关） */
+export function json(c: Context<Env>, data: unknown, code = 200, message = COMMON_MSG) {
+  return c.body(JSON.stringify(Common.buildJson((data ?? null) as any, code, message)), code as any, {
+    'Content-Type': 'application/json; charset=utf-8',
+  })
+}
+
+/** 纯文本出口（终端/脚本友好） */
+export function text(c: Context<Env>, body: unknown) {
+  return c.body(String(body ?? ''), 200, { 'Content-Type': 'text/plain; charset=utf-8' })
+}
+
+/** Markdown 出口（文档/展示友好） */
+export function markdown(c: Context<Env>, body: unknown) {
+  return c.body(String(body ?? ''), 200, { 'Content-Type': 'text/markdown; charset=utf-8' })
+}
+
+/** 必填参数校验失败时的 400 响应 */
+export function argsRequired(c: Context<Env>, name: string | string[]) {
+  const args = Array.isArray(name) ? name : [name]
+  return json(c, null, 400, `参数 ${args.join(', ')} 不能为空。如为 query 参数，请进行必要的 URL 编码`)
+}
+
+/** 上游数据源不可用时的统一降级响应（HTTP 502） */
+export function upstreamUnavailable(c: Context<Env>, reason: string) {
+  return json(
+    c,
+    null,
+    502,
+    `接口暂不可用：${reason}。这属于上游数据源侧的限制，本站无法通过配置绕过；上游恢复或放开限制后接口会自动恢复。`,
+  )
+}
+
+/** 取客户端 IP：x-forwarded-for 首段 → x-real-ip → 127.0.0.1（与原 Oak 兼容层一致） */
+export function clientIP(c: Context<Env>): string {
+  return c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || '127.0.0.1'
+}
+

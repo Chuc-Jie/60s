@@ -5,9 +5,10 @@ import { config } from './config.ts'
 import { Common } from './common.ts'
 import { docsHTML } from './docs-content.ts'
 import { encoding } from './middlewares/encoding.ts'
+import type { Env } from './types.ts'
 import { registerRoutes, ENDPOINTS } from './routes.ts'
 
-export type AppEnv = { Variables: { encoding?: string } }
+export type AppEnv = Env
 
 export const app = new Hono<AppEnv>({ strict: true })
 
