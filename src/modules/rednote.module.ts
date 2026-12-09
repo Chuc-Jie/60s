@@ -1,4 +1,6 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, upstreamUnavailable } from '../common.ts'
 const xhsApiUrl = 'https://edith.xiaohongshu.com/api/sns/v1/search/hot_list'
 
 const xhsHeaders = {
@@ -16,48 +18,75 @@ const xhsHeaders = {
 
 class ServiceRednote {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
+      const hot = await this.#fetchHotList()
+
+      if ('reason' in hot) {
+        return upstreamUnavailable(c, hot.reason)
+      }
+
+      const hotList: RednoteItem[] = hot.items
+
+      switch (c.get('encoding')) {
+        case 'text': {
+          return text(
+            c,
+            `小红书实时热点\n\n${hotList
+              .slice(0, 20)
+              .map((e) => `${e.rank}. ${e.title} (${e.score})`)
+              .join('\n')}`,
+          )
+          break
+        }
+
+        case 'markdown': {
+          return markdown(
+            c,
+            `# 小红书实时热点\n\n${hotList
+              .slice(0, 20)
+              .map((e) => `${e.rank}. [${e.title}](${e}) \`${e.score}\``)
+              .join('\n')}`,
+          )
+          break
+        }
+
+        case 'json':
+        default:
+          return json(c, hotList)
+      }
+    }
+  }
+
+  /**
+   * 拉取小红书热点。上游风控/接口变更时不再抛 500，而是返回失败原因，由调用方降级为 502。
+   */
+  async #fetchHotList(): Promise<{ items: RednoteItem[] } | { reason: string }> {
+    try {
       const response = await fetch(xhsApiUrl, {
         method: 'GET',
         headers: xhsHeaders,
       })
 
       const apiData = (await response.json()) as RednoteRawResponse
+      const items = apiData?.data?.items
 
-      const hotList: RednoteItem[] = apiData.data.items.map((item, idx) => {
-        return {
+      if (!Array.isArray(items) || items.length === 0) {
+        return { reason: '小红书热点列表未返回有效数据（data.items 缺失或为空），通常是上游接口变更或风控拦截' }
+      }
+
+      return {
+        items: items.map((item, idx) => ({
           rank: idx + 1,
           title: item.title,
           score: item.score,
           word_type: item.word_type,
           work_type_icon: item.icon || '',
           link: `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(item.title)}&type=51`,
-          // type: item.type,
-        }
-      })
-
-      switch (ctx.state.encoding) {
-        case 'text': {
-          ctx.response.body = `小红书实时热点\n\n${hotList
-            .slice(0, 20)
-            .map((e) => `${e.rank}. ${e.title} (${e.score})`)
-            .join('\n')}`
-          break
-        }
-
-        case 'markdown': {
-          ctx.response.body = `# 小红书实时热点\n\n${hotList
-            .slice(0, 20)
-            .map((e) => `${e.rank}. [${e.title}](${e}) \`${e.score}\``)
-            .join('\n')}`
-          break
-        }
-
-        case 'json':
-        default:
-          ctx.response.body = Common.buildJson(hotList)
-          break
+        })),
       }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return { reason: `小红书接口请求失败（${msg}），通常是上游接口变更、风控拦截或网络不可达` }
     }
   }
 }

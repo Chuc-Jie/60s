@@ -1,35 +1,34 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, argsRequired, param } from '../common.ts'
 
 class ServiceOG {
   handle() {
-    return async (ctx) => {
-      const url = await Common.getParam('url', ctx.request, true)
+    return async (c: Context<Env>) => {
+      const url = await param(c, 'url', true)
 
       if (!url) {
-        return Common.requireArguments('url', ctx.response)
+        return argsRequired(c, 'url')
       }
 
       try {
         const data = await this.#fetch(url)
 
-        switch (ctx.state.encoding) {
+        switch (c.get('encoding')) {
           case 'text':
-            ctx.response.body = `标题: ${data.title}\n描述: ${data.description}`
-            break
+            return text(c, `标题: ${data.title}\n描述: ${data.description}`)
 
           case 'markdown':
-            ctx.response.body = `# 🔗 Open Graph 信息\n\n## [${data.title || '无标题'}](${url})\n\n${data.description ? `> ${data.description}\n\n` : ''}${data.image ? `![预览图](${data.image})` : '*无预览图*'}`
-            break
+            return markdown(c, `# 🔗 Open Graph 信息\n\n## [${data.title || '无标题'}](${url})\n\n${data.description ? `> ${data.description}\n\n` : ''}${data.image ? `![预览图](${data.image})` : '*无预览图*'}`)
 
           case 'json':
           default:
-            ctx.response.body = Common.buildJson(data)
-            break
+            return json(c, data)
         }
       } catch (e: any) {
         console.error(e)
-        ctx.response.status = 400
-        ctx.response.body = Common.buildJson(null, 500, `OG 信息解析失败: ${e.message || e}`)
+        
+        return json(c, null, 500, `OG 信息解析失败: ${e.message || e}`)
       }
     }
   }

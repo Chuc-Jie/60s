@@ -1,5 +1,5 @@
 
-import handler from '../api/index.ts'
+import { app } from '../src/app.ts'
 
 const PATHS = [
   '/', '/health', '/docs', '/endpoints',
@@ -31,31 +31,20 @@ const DEGRADED = new Set([
   '/v2/maoyan/realtime/movie',
   '/v2/maoyan/realtime/tv',
   '/v2/maoyan/realtime/web',
+  '/v2/rednote',
+  '/v2/lyric',
 ])
 
-function makeRes() {
-  let done
-  const finished = new Promise(r => { done = r })
-  const res = {
-    status: 0, headers: {}, chunks: [], finished,
-    writeHead(s, h) { res.status = s; res.headers = h || {} },
-    write(c) { res.chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)) },
-    end(c) { if (c) res.chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)); done() },
-  }
-  return res
-}
-
 async function call(path, method = 'GET') {
-  const res = makeRes()
-  const req = { method, url: path, headers: { host: 'localhost' } }
   const t0 = Date.now()
   const to = new Promise(r => setTimeout(() => r('TIMEOUT'), 45000))
-  await Promise.race([handler(req, res).then(() => res.finished), to])
+  const res = await Promise.race([app.request(path, { method }), to])
   const ms = Date.now() - t0
-  if (res.status === 0) return { path, ms, status: 'NO-RESPONSE' }
-  const body = Buffer.concat(res.chunks).toString('utf8')
-  if (res.status === 502 && DEGRADED.has(path.split('?')[0])) {
-    return { path, ms, status: res.status, verdict: 'DEGRADED', detail: body.replace(/\s+/g, ' ').slice(0, 160) }
+  if (res === 'TIMEOUT') return { path, ms, status: 'TIMEOUT', verdict: 'ERR', detail: 'timeout' }
+  const status = res.status
+  const body = await res.text()
+  if (status === 502 && DEGRADED.has(path.split('?')[0])) {
+    return { path, ms, status, verdict: 'DEGRADED', detail: body.replace(/\s+/g, ' ').slice(0, 160) }
   }
   let verdict = 'OK'
   let detail = ''
@@ -66,10 +55,10 @@ async function call(path, method = 'GET') {
     else if (isEmpty) { verdict = 'EMPTY'; detail = String(j.message || 'data empty').slice(0, 120) }
     else detail = 'len=' + body.length
   } catch {
-    verdict = res.status >= 400 ? 'HTTP' + res.status : 'NONJSON'
+    verdict = status >= 400 ? 'HTTP' + status : 'NONJSON'
     detail = body.slice(0, 120).replace(/\s+/g, ' ')
   }
-  return { path, ms, status: res.status, verdict, detail }
+  return { path, ms, status, verdict, detail }
 }
 
 const results = []

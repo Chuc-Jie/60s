@@ -1,48 +1,49 @@
-import { Common, dayjs } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, dayjs, json, text, markdown } from '../common.ts'
 import { filesize } from 'filesize'
 class ServiceNcm {
   private cache = new Map<string, { data: any; timestamp: number }>()
   private readonly CACHE_DURATION = 30 * 60 * 1000 // 30 minutes
 
   handleRank() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const data = await this.#fetchRank()
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `网易云音乐榜单\n\n${data
+          return text(c, `网易云音乐榜单\n\n${data
             .map((e, i) => `${i + 1}. ${e.name} (${e.update_frequency})`)
             .slice(0, 20)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'markdown':
-          ctx.response.body = `# 网易云音乐榜单\n\n${data
+          return markdown(c, `# 网易云音乐榜单\n\n${data
             .slice(0, 20)
             .map(
               (e, i) =>
                 `### ${i + 1}. [${e.name}](${e.link}) \`${e.update_frequency}\`\n\n${e.description ? `${e.description}\n\n` : ''}${e.cover ? `![${e.name}](${e.cover})\n\n` : ''}**更新时间**: ${e.updated}\n\n---\n`,
             )
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }
 
   handleRankDetail() {
-    return async (ctx) => {
-      const id = ctx.params?.id || '3778678' // 默认热歌榜
-      const size = +(ctx.request.url.searchParams.get('size') || '36')
+    return async (c: Context<Env>) => {
+      const id = c.req.param('id') || '3778678' // 默认热歌榜
+      const size = +(c.req.query('size') || '36')
       const data = await this.#fetchPlaylist(id)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `网易云音乐${data?.[0]?.rank_name ?? ''}\n\n${data
+          return text(c, `网易云音乐${data?.[0]?.rank_name ?? ''}\n\n${data
             .slice(0, size)
             .map(
               (e, i) =>
@@ -51,11 +52,11 @@ class ServiceNcm {
                   .map((e) => e.name)
                   .join('、')}`,
             )
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'markdown':
-          ctx.response.body = `# 网易云音乐${data?.[0]?.rank_name ?? ''}\n\n${data
+          return markdown(c, `# 网易云音乐${data?.[0]?.rank_name ?? ''}\n\n${data
             .slice(0, size)
             .map(
               (e, i) =>
@@ -64,13 +65,12 @@ class ServiceNcm {
                   .map((a) => `[${a.name}](${a.link})`)
                   .join(' / ')}\n\n**专辑**: ${e.album.name}${e.album.cover ? `\n\n![${e.album.name}](${e.album.cover})` : ''}\n\n**热度**: ${e.popularity} | **评分**: ${e.score}\n\n---\n`,
             )
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

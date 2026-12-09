@@ -1,5 +1,7 @@
 import crypto from 'node:crypto'
-import { Common } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, json, text, markdown, argsRequired, param } from '../../common.ts'
 import langData from './langs.json' with { type: 'json' }
 
 class ServiceFanyi {
@@ -8,38 +10,37 @@ class ServiceFanyi {
   handle() {
     this.initLangs()
 
-    return async (ctx) => {
-      const text = await Common.getParam('text', ctx.request, true)
+    return async (c: Context<Env>) => {
+      const queryText = await param(c, 'text', true)
 
-      if (!text) {
-        return Common.requireArguments('text', ctx.response)
+      if (!queryText) {
+        return argsRequired(c, 'text')
       }
 
-      const from = (await Common.getParam('from', ctx.request, true)) || 'auto'
-      const to = (await Common.getParam('to', ctx.request, true)) || 'auto'
+      const from = (await param(c, 'from', true)) || 'auto'
+      const to = (await param(c, 'to', true)) || 'auto'
 
       if (!this.isLangValid(from, to)) {
-        ctx.response.status = 400
-        ctx.response.body = Common.buildJson(null, 400, '不支持的语言类型，请通过 /fanyi/langs 接口查询支持的语言类型')
-        return
+        return json(c, null, 400, '不支持的语言类型，请通过 /fanyi/langs 接口查询支持的语言类型')
       }
 
-      const data = await this.#fetch(text, from, to)
+      const data = await this.#fetch(queryText, from, to)
       const isSuccess = data.code === 0
       const responseItems = data?.translateResult?.flat() || []
 
-      ctx.response.status = isSuccess ? 200 : 500
       const [sourceType, targetType] = data?.type?.split('2') || []
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = isSuccess ? responseItems.map((e) => e.tgt).join('') || '' : '[翻译服务异常]'
-          break
+          return text(
+            c,
+            isSuccess ? responseItems.map((e) => e.tgt).join('') || '' : '[翻译服务异常]',
+            isSuccess ? 200 : 500,
+          )
 
         case 'markdown': {
           if (!isSuccess) {
-            ctx.response.body = '# 翻译服务异常'
-            break
+            return markdown(c, '# 翻译服务异常')
           }
           const sourceText = responseItems.map((e) => e.src).join('') || ''
           const targetText = responseItems.map((e) => e.tgt).join('') || ''
@@ -47,40 +48,49 @@ class ServiceFanyi {
           const targetPronounce = responseItems.map((e) => e.tgtPronounce).join('') || ''
           const sourceLang = this.langMap.get(sourceType)?.label || sourceType
           const targetLang = this.langMap.get(targetType)?.label || targetType
-          ctx.response.body = `# 🌐 翻译结果\n\n## 原文 (${sourceLang})\n\n> ${sourceText}\n\n${sourcePronounce ? `*发音: ${sourcePronounce}*\n\n` : ''}## 译文 (${targetLang})\n\n> ${targetText}\n\n${targetPronounce ? `*发音: ${targetPronounce}*` : ''}`
-          break
+          return markdown(
+            c,
+            `# 🌐 翻译结果\n\n## 原文 (${sourceLang})\n\n> ${sourceText}\n\n${sourcePronounce ? `*发音: ${sourcePronounce}*\n\n` : ''}## 译文 (${targetLang})\n\n> ${targetText}\n\n${targetPronounce ? `*发音: ${targetPronounce}*` : ''}`,
+          )
         }
 
         case 'json':
         default:
-          ctx.response.body = isSuccess
-            ? Common.buildJson({
-                source: {
-                  text: responseItems.map((e) => e.src).join('') || '',
-                  type: sourceType,
-                  type_desc: this.langMap.get(sourceType)?.label || '',
-                  pronounce: responseItems.map((e) => e.srcPronounce).join('') || '',
-                },
-                target: {
-                  text: responseItems.map((e) => e.tgt).join('') || '',
-                  type: targetType,
-                  type_desc: this.langMap.get(targetType)?.label || '',
-                  pronounce: responseItems.map((e) => e.tgtPronounce).join('') || '',
-                },
-              })
-            : Common.buildJson(null, 500, `翻译服务异常，调试信息: ${JSON.stringify(data)}`)
+          return c.body(
+            JSON.stringify(
+              isSuccess
+                ? Common.buildJson({
+                    source: {
+                      text: responseItems.map((e) => e.src).join('') || '',
+                      type: sourceType,
+                      type_desc: this.langMap.get(sourceType)?.label || '',
+                      pronounce: responseItems.map((e) => e.srcPronounce).join('') || '',
+                    },
+                    target: {
+                      text: responseItems.map((e) => e.tgt).join('') || '',
+                      type: targetType,
+                      type_desc: this.langMap.get(targetType)?.label || '',
+                      pronounce: responseItems.map((e) => e.tgtPronounce).join('') || '',
+                    },
+                  })
+                : Common.buildJson(null, 500, `翻译服务异常，调试信息: ${JSON.stringify(data)}`),
+            ),
+            200,
+            { 'Content-Type': 'application/json; charset=utf-8' },
+          )
           break
       }
     }
   }
 
   handleLangs() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       if (this.langMap.size <= 0) {
         await this.initLangs()
       }
 
-      ctx.response.body = Common.buildJson(
+      return json(
+        c,
         [...this.langMap.values()].toSorted((a, b) => a.alphabet.localeCompare(b.alphabet)),
       )
     }

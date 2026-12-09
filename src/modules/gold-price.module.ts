@@ -1,5 +1,7 @@
 import { load } from 'cheerio'
-import { Common, dayjs, TZ_SHANGHAI } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, dayjs, TZ_SHANGHAI, json, text, markdown } from '../common.ts'
 
 interface MetalPrice {
   name: string
@@ -201,9 +203,9 @@ export class GoldPriceService {
   }
 
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const data = await this.#fetch()
-      const encoding = ctx.state.encoding as string | undefined
+      const encoding = c.get('encoding') as string | undefined
 
       switch (encoding) {
         case 'text': {
@@ -215,7 +217,7 @@ export class GoldPriceService {
           const bankTexts = data.banks.map((bank) => `${bank.bank}: ${bank.price}`).join('\n')
           const recycleTexts = data.recycle.map((item) => `${item.type}: ${item.price}`).join('\n')
 
-          ctx.response.body = `贵金属价格 (${dayjs().tz(TZ_SHANGHAI).format('YYYY-MM-DD HH:mm:ss')})
+          return text(c, `贵金属价格 (${dayjs().tz(TZ_SHANGHAI).format('YYYY-MM-DD HH:mm:ss')})
 
 〓 实时行情 〓
 ${metalTexts}
@@ -227,7 +229,7 @@ ${storeTexts}
 ${bankTexts}
 
 〓 黄金回收今日金价 〓
-${recycleTexts}`
+${recycleTexts}`)
           break
         }
 
@@ -251,7 +253,7 @@ ${recycleTexts}`
             .map((item) => `| ${item.type} | ${item.price} | ${item.purity} | ${item.updated} |`)
             .join('\n')
 
-          ctx.response.body = `# 贵金属价格
+          return markdown(c, `# 贵金属价格
 
 **更新时间**: ${dayjs().tz(TZ_SHANGHAI).format('YYYY-MM-DD HH:mm:ss')}
 
@@ -277,14 +279,13 @@ ${bankRows}
 
 | 黄金种类 | 回收价格 | 黄金纯度 | 报价时间 |
 |----------|----------|----------|----------|
-${recycleRows}`
+${recycleRows}`)
           break
         }
 
         case 'json':
         default: {
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
         }
       }
     }

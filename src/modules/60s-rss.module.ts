@@ -1,3 +1,5 @@
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
 import { Common, dayjs, TZ_SHANGHAI } from '../common.ts'
 import { SolarDay } from 'tyme4ts'
 const WEEK_DAYS = ['日', '一', '二', '三', '四', '五', '六']
@@ -23,12 +25,11 @@ class Service60sRss {
   #cache = new Map<string, DailyNewsItem>()
 
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const items = await this.#fetchLast10Days()
       const rssXml = this.#generateRSS(items)
 
-      ctx.response.type = 'application/xml'
-      ctx.response.body = rssXml
+      return c.body(rssXml, 200, { 'Content-Type': 'application/xml' })
     }
   }
 
@@ -107,9 +108,7 @@ class Service60sRss {
           })
           .join('\n')
 
-        const tipHtml = item.tip
-          ? `<h3>💬 微语</h3><p>${this.#escapeXml(item.tip)}</p>`
-          : ''
+        const tipHtml = item.tip ? `<h3>💬 微语</h3><p>${this.#escapeXml(item.tip)}</p>` : ''
 
         const imageHtml = item.image
           ? `<h3>📷 图片版本</h3><img src="${this.#escapeXml(item.image)}" alt="每天 60s 读懂世界" style="max-width: 100%; height: auto;"/>`

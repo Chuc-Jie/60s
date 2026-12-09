@@ -1,30 +1,31 @@
-import { Common, dayjs, TZ_SHANGHAI } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, dayjs, TZ_SHANGHAI, json, text, markdown } from '../common.ts'
 
 class ServiceTodayInHistory {
   private cache = new Map<string, HistoryItem[]>()
 
   handle() {
-    return async (ctx) => {
-      const date = ctx.request.url.searchParams.get('date')
+    return async (c: Context<Env>) => {
+      const date = c.req.query('date')
       const data = await this.#fetch(date ?? undefined)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `历史上的今天 (${data.date})\n\n${data.items
+          return text(c, `历史上的今天 (${data.date})\n\n${data.items
             .map((e, idx) => `${idx + 1}. ${e.title} (${e.year} 年)`)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'markdown':
-          ctx.response.body = `# 历史上的今天 (${data.date})\n\n${data.items
+          return markdown(c, `# 历史上的今天 (${data.date})\n\n${data.items
             .map((e, idx) => `### ${idx + 1}. [${e.title}](${e.link}) \`${e.year} 年\`\n\n${e.description}\n\n---\n`)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

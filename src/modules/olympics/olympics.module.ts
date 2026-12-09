@@ -1,7 +1,9 @@
 // from https://www.olympics.com/zh/api/v1/b2p/menu/topbar/olympic-games
 import events from './events.json' with { type: 'json' }
 
-import { Common, dayjs, TZ_SHANGHAI } from '../../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../../types.ts'
+import { Common, dayjs, TZ_SHANGHAI, json, text, markdown, upstreamUnavailable } from '../../common.ts'
 
 // 默认赛事 ID（2026
 const ONGOING_EVENT_CODE = 'wmr-owg2026'
@@ -14,23 +16,22 @@ const ONGOING_EVENT = {
 
 export class OlympicsService {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       // 获取赛事 ID 参数，默认使用当前赛事
-      const eventId = ctx.request.url.searchParams.get('id')
+      const eventId = c.req.query('id')
       const isOngoing = !eventId || eventId === ONGOING_EVENT.event_id
       let data
 
       try {
         data = isOngoing ? await this.#fetchOngoing(ONGOING_EVENT_CODE) : await this.#fetchHistoryEvent(eventId)
       } catch (error) {
-        Common.upstreamUnavailable(
-          ctx.response,
+        return upstreamUnavailable(
+          c,
           `奥运会官方数据源 olympics.com 访问受限（${error instanceof Error ? error.message : '未知错误'}）`,
         )
-        return
       }
 
-      const encoding = ctx.state.encoding as string | undefined
+      const encoding = c.get('encoding') as string | undefined
 
       switch (encoding) {
         case 'text': {
@@ -39,10 +40,13 @@ export class OlympicsService {
             return `${rank}. ${item.country} 🥇${item.gold} 🥈${item.silver} 🥉${item.bronze} 共 ${item.total}`
           })
 
-          ctx.response.body = `${data.event_name}
+          return text(
+            c,
+            `${data.event_name}
 更新时间: ${data.updated}
 
-${lines.join('\n')}`
+${lines.join('\n')}`,
+          )
           break
         }
 
@@ -52,29 +56,32 @@ ${lines.join('\n')}`
             return `| ${rank} | ${item.country} | ${item.gold} | ${item.silver} | ${item.bronze} | ${item.total} |`
           })
 
-          ctx.response.body = `# 奥运会奖牌榜
+          return markdown(
+            c,
+            `# 奥运会奖牌榜
 
 **奥运赛事**: ${data.event_name}
 **更新时间**: ${data.updated}
 
 | 排名 | 国家/地区 | 🥇 金牌 | 🥈 银牌 | 🥉 铜牌 | 总计 |
 |------|----------|---------|---------|---------|------|
-${rows.join('\n')}`
+${rows.join('\n')}`,
+          )
           break
         }
 
         case 'json':
         default: {
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
         }
       }
     }
   }
 
   handleEventList() {
-    return async (ctx) => {
-      ctx.response.body = Common.buildJson(
+    return async (c: Context<Env>) => {
+      return json(
+        c,
         events
           .filter((e) => ['Winter', 'Summer'].includes(e.season))
           .map((e) => ({

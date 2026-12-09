@@ -1,4 +1,6 @@
-import { Common, dayjs, TZ_SHANGHAI } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, dayjs, TZ_SHANGHAI, json, text, markdown } from '../common.ts'
 import { load } from 'cheerio'
 const RSS_URL = 'https://www.ithome.com/rss/'
 const DEFAULT_LIMIT = 20
@@ -38,67 +40,63 @@ class ServiceITNews {
   #rankCache: RankCacheEntry | null = null
 
   handle() {
-    return async (ctx) => {
-      let limit = Number.parseInt(ctx.request.url.searchParams.get('limit') || '') || DEFAULT_LIMIT
+    return async (c: Context<Env>) => {
+      let limit = Number.parseInt(c.req.query('limit') || '') || DEFAULT_LIMIT
       limit = Math.min(limit, MAX_LIMIT)
       const items = (await this.#fetch()).slice(0, limit)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text': {
-          ctx.response.body = `实时 IT 资讯\n\n${items.map((e, idx) => `${idx + 1}. ${e.title}`).join('\n')}`
-          break
+          return text(c, `实时 IT 资讯\n\n${items.map((e, idx) => `${idx + 1}. ${e.title}`).join('\n')}`)
         }
 
         case 'markdown': {
-          ctx.response.body = `# 实时 IT 资讯\n\n${items
+          return markdown(c, `# 实时 IT 资讯\n\n${items
             .map(
               (e, idx) =>
                 `### ${idx + 1}. [${e.title}](${e.link})\n\n${e.description ? `${e.description}\n\n` : ''}**发布时间**：${e.created}\n\n---\n`,
             )
-            .join('\n')}`
+            .join('\n')}`)
           break
         }
 
         case 'json':
         default: {
-          ctx.response.body = Common.buildJson(items)
-          break
+          return json(c, items)
         }
       }
     }
   }
 
   handleRank() {
-    return async (ctx) => {
-      const rankType = ctx.request.url.searchParams.get('type') || 'day'
+    return async (c: Context<Env>) => {
+      const rankType = c.req.query('type') || 'day'
       const ranks = await this.#fetchRanks()
       const found = ranks.find((r) => r.type === rankType)
 
       if (!found) {
-        ctx.response.status = 400
-        ctx.response.body = Common.buildJson({ error: 'Invalid rank type. Must be one of "day", "week", or "month".' })
-        return
+        
+        return json(c, { error: 'Invalid rank type. Must be one of "day", "week", or "month".' }, 400)
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text': {
-          ctx.response.body = `IT 之家${rankType === 'day' ? '日' : rankType === 'week' ? '周' : '月'}榜\n\n${
+          return text(c, `IT 之家${rankType === 'day' ? '日' : rankType === 'week' ? '周' : '月'}榜\n\n${
             found.list.map((e, idx) => `${idx + 1}. ${e.title}`).join('\n') ?? ''
-          }`
+          }`)
           break
         }
 
         case 'markdown': {
-          ctx.response.body = `# IT 之家${rankType === 'day' ? '日' : rankType === 'week' ? '周' : '月'}榜\n\n${
+          return markdown(c, `# IT 之家${rankType === 'day' ? '日' : rankType === 'week' ? '周' : '月'}榜\n\n${
             found.list.map((e, idx) => `${idx + 1}. [${e.title}](${e.link})`).join('\n\n') ?? ''
-          }`
+          }`)
           break
         }
 
         case 'json':
         default: {
-          ctx.response.body = Common.buildJson(found.list || [])
-          break
+          return json(c, found.list || [])
         }
       }
     }

@@ -1,39 +1,49 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, argsRequired, upstreamUnavailable } from '../common.ts'
 
 class ServiceLyric {
   handle() {
-    return async (ctx) => {
-      const query = ctx.request.url.searchParams.get('query')
+    return async (c: Context<Env>) => {
+      const query = c.req.query('query')
 
       if (!query) {
-        return Common.requireArguments('query', ctx.response)
+        return argsRequired(c, 'query')
       }
 
-      const clean = ctx.request.url.searchParams.get('clean') !== 'false'
+      const clean = c.req.query('clean') !== 'false'
 
-      const data = await this.#fetchLyric(query, clean).catch((err) => {
-        throw new Error(`搜索歌曲 ID 失败: ${err instanceof Error ? err.message : String(err)}`)
-      })
+      const fetched = await this.#fetchLyric(query, clean).then(
+        (value) => ({ value }),
+        (error): { error: string } => ({ error: error instanceof Error ? error.message : String(error) }),
+      )
+
+      if ('error' in fetched) {
+        return upstreamUnavailable(
+          c,
+          `QQ 音乐接口请求失败（${fetched.error}），通常是上游接口变更、风控拦截或网络不可达`,
+        )
+      }
+
+      const data = fetched.value
 
       if (!data) {
-        ctx.response.status = 404
-        ctx.response.body = Common.buildJson(null, 404, '未找到歌曲或歌词')
-        return
+        return json(c, null, 404, '未找到歌曲或歌词')
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = data.formatted
-          break
+          return text(c, data.formatted)
 
         case 'markdown':
-          ctx.response.body = `# 🎵 ${data.title}\n\n**演唱**: ${data.artists.join(', ')}\n\n**专辑**: ${data.album}\n\n---\n\n${data.formatted}`
-          break
+          return markdown(
+            c,
+            `# 🎵 ${data.title}\n\n**演唱**: ${data.artists.join(', ')}\n\n**专辑**: ${data.album}\n\n---\n\n${data.formatted}`,
+          )
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

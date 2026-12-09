@@ -1,27 +1,25 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown } from '../common.ts'
 
 class ServiceChangYa {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const data = await this.#fetch()
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = data.audio.url
-          break
+          return text(c, data.audio.url)
 
         case 'markdown':
-          ctx.response.body = `# 🎤 唱鸭随机作品\n\n## ${data.song.name}\n\n**演唱**: ${data.user.nickname} ${data.user.gender === 'M' ? '♂' : '♀'}\n\n**原唱**: ${data.song.singer}\n\n**时长**: ${Math.floor(data.audio.duration / 60)}:${(data.audio.duration % 60).toString().padStart(2, '0')}\n\n**发布时间**: ${data.audio.publish}\n\n**点赞数**: ${data.audio.like_count}\n\n[🔗 在线收听](${data.audio.link}) | [🎵 音频链接](${data.audio.url})\n\n---\n\n### 歌词\n\n${data.song.lyrics.slice(0, 6).join('\n')}\n\n*...*`
-          break
+          return markdown(c, `# 🎤 唱鸭随机作品\n\n## ${data.song.name}\n\n**演唱**: ${data.user.nickname} ${data.user.gender === 'M' ? '♂' : '♀'}\n\n**原唱**: ${data.song.singer}\n\n**时长**: ${Math.floor(data.audio.duration / 60)}:${(data.audio.duration % 60).toString().padStart(2, '0')}\n\n**发布时间**: ${data.audio.publish}\n\n**点赞数**: ${data.audio.like_count}\n\n[🔗 在线收听](${data.audio.link}) | [🎵 音频链接](${data.audio.url})\n\n---\n\n### 歌词\n\n${data.song.lyrics.slice(0, 6).join('\n')}\n\n*...*`)
 
         case 'audio':
-          ctx.response.redirect(data.audio.url)
-          break
+          return c.redirect(data.audio.url, 302)
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

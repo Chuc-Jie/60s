@@ -1,4 +1,6 @@
-import { Common, dayjs } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, dayjs, json, text, markdown, param } from '../common.ts'
 import { resolvePlace, type StaticPlace } from './weather/city-data.ts'
 
 interface CityInfo {
@@ -147,11 +149,11 @@ class ServiceWeather {
   }
 
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       try {
-        const city = (await Common.getParam('city', ctx.request)) || ''
-        const province = (await Common.getParam('province', ctx.request)) || ''
-        const location = (await Common.getParam('query', ctx.request)) || city || province || '北京'
+        const city = (await param(c, 'city')) || ''
+        const province = (await param(c, 'province')) || ''
+        const location = (await param(c, 'query')) || city || province || '北京'
         const cityInfo = await this.getCityInfo(location, city, province)
 
         const [weatherData, airData] = await Promise.all([
@@ -237,36 +239,33 @@ class ServiceWeather {
             : [],
         }
 
-        switch (ctx.state.encoding) {
+        switch (c.get('encoding')) {
           case 'text':
-            ctx.response.body = this.formatWeatherText(result)
-            break
+            return text(c, this.formatWeatherText(result))
 
           case 'markdown':
-            ctx.response.body = this.formatWeatherMarkdown(result)
-            break
+            return markdown(c, this.formatWeatherMarkdown(result))
 
           case 'json':
           default:
-            ctx.response.body = Common.buildJson(result)
-            break
+            return json(c, result)
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : '未知错误'
         const statusCode = message.includes('未找到城市') ? 404 : 500
-        ctx.response.status = statusCode
-        ctx.response.body = Common.buildJson({ error: message }, statusCode)
+        
+        return json(c, { error: message }, statusCode)
       }
     }
   }
 
   handleForecast() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       try {
-        const city = (await Common.getParam('city', ctx.request)) || ''
-        const province = (await Common.getParam('province', ctx.request)) || ''
-        const location = (await Common.getParam('query', ctx.request)) || city || province || '北京'
-        const parsedDays = Number.parseInt((await Common.getParam('days', ctx.request)) || '7')
+        const city = (await param(c, 'city')) || ''
+        const province = (await param(c, 'province')) || ''
+        const location = (await param(c, 'query')) || city || province || '北京'
+        const parsedDays = Number.parseInt((await param(c, 'days')) || '7')
         const days = Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : 7
         const cityInfo = await this.getCityInfo(location, city, province)
 
@@ -326,25 +325,22 @@ class ServiceWeather {
             : [],
         }
 
-        switch (ctx.state.encoding) {
+        switch (c.get('encoding')) {
           case 'text':
-            ctx.response.body = this.formatForecastText(result)
-            break
+            return text(c, this.formatForecastText(result))
 
           case 'markdown':
-            ctx.response.body = this.formatForecastMarkdown(result)
-            break
+            return markdown(c, this.formatForecastMarkdown(result))
 
           case 'json':
           default:
-            ctx.response.body = Common.buildJson(result)
-            break
+            return json(c, result)
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : '未知错误'
         const statusCode = message.includes('未找到城市') ? 404 : 500
-        ctx.response.status = statusCode
-        ctx.response.body = Common.buildJson({ error: message }, statusCode)
+        
+        return json(c, { error: message }, statusCode)
       }
     }
   }

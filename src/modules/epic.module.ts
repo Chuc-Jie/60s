@@ -1,13 +1,15 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown } from '../common.ts'
 
 class ServiceEpic {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const data = await this.#fetch()
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `Epic Games 免费游戏\n\n${data
+          return text(c, `Epic Games 免费游戏\n\n${data
             .slice(0, 20)
             .map((e, idx) => {
               const date = Common.localeTime(new Date(e.free_start_at), { seconds: false })
@@ -19,11 +21,11 @@ class ServiceEpic {
 
               return `${idx + 1}. ${title}，${freeDesc}\n\n${e.description}`
             })
-            .join('\n\n')}`
+            .join('\n\n')}`)
           break
 
         case 'markdown':
-          ctx.response.body = `# Epic Games 免费游戏\n\n${data
+          return markdown(c, `# Epic Games 免费游戏\n\n${data
             .slice(0, 20)
             .map((e, idx) => {
               const date = Common.localeTime(new Date(e.free_start_at), { seconds: false })
@@ -37,13 +39,12 @@ class ServiceEpic {
 
               return `### ${idx + 1}. [${title}](${e.link}) ${e.is_free_now ? '🔥' : ''}\n\n${freeDesc}\n\n${e.description}\n\n${e.cover ? `![${e.title}](${e.cover})\n\n` : ''}**发行商**: ${e.seller} | **原价**: ${e.original_price_desc}\n\n---\n`
             })
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

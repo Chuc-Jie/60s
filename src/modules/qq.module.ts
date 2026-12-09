@@ -1,27 +1,25 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, argsRequired, upstreamUnavailable, param } from '../common.ts'
 
 class ServiceQQ {
   handle() {
-    return async (ctx) => {
-      const qq = await Common.getParam('qq', ctx.request)
-      const size = +((await Common.getParam('size', ctx.request)) || 0)
+    return async (c: Context<Env>) => {
+      const qq = await param(c, 'qq')
+      const size = +((await param(c, 'size')) || 0)
 
       if (!qq) {
-        return Common.requireArguments('qq', ctx.response)
+        return argsRequired(c, 'qq')
       }
 
       if (!/^\d{5,11}$/.test(qq)) {
-        ctx.response.status = 400
-        ctx.response.body = Common.buildJson(null, 400, '无效的 QQ 号码')
-        return
+        return json(c, null, 400, '无效的 QQ 号码')
       }
 
       const validSizes = [0, 40, 100, 160, 640]
 
       if (!validSizes.includes(size)) {
-        ctx.response.status = 400
-        ctx.response.body = Common.buildJson(null, 400, `无效的 size 参数。必须是以下之一: ${validSizes.join(', ')}`)
-        return
+        return json(c, null, 400, `无效的 size 参数。必须是以下之一: ${validSizes.join(', ')}`)
       }
 
       let data: QQUserInfo
@@ -29,30 +27,28 @@ class ServiceQQ {
       try {
         data = await this.#fetch(qq, size)
       } catch (error) {
-        Common.upstreamUnavailable(
-          ctx.response,
+        return upstreamUnavailable(
+          c,
           `腾讯 QQ 用户信息接口需登录，当前被 WAF 拦截（${error instanceof Error ? error.message : '未知错误'}）`,
         )
-        return
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = data.nickname
-          break
+          return text(c, data.nickname)
 
         case 'markdown':
-          ctx.response.body = `# 👤 QQ 用户信息\n\n![${data.nickname}](${data.avatar_url})\n\n**昵称**: ${data.nickname}\n\n**QQ 号**: ${data.qq}\n\n**头像尺寸**: ${data.avatar_size}px`
-          break
+          return markdown(
+            c,
+            `# 👤 QQ 用户信息\n\n![${data.nickname}](${data.avatar_url})\n\n**昵称**: ${data.nickname}\n\n**QQ 号**: ${data.qq}\n\n**头像尺寸**: ${data.avatar_size}px`,
+          )
 
         case 'image':
-          ctx.response.redirect(data.avatar_url)
-          break
+          return c.redirect(data.avatar_url, 302)
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

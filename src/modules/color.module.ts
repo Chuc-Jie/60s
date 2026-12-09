@@ -1,4 +1,6 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, param } from '../common.ts'
 interface HSLColor {
   h: number
   s: number
@@ -24,8 +26,8 @@ interface ColorPalette {
 
 class ServiceColor {
   handle() {
-    return async (ctx) => {
-      const color = await Common.getParam('color', ctx.request)
+    return async (c: Context<Env>) => {
+      const color = await param(c, 'color')
 
       let hex: string
 
@@ -34,13 +36,7 @@ class ServiceColor {
         const normalizedHex = this.normalizeHex(color)
 
         if (!this.isValidHex(normalizedHex)) {
-          ctx.response.status = 400
-          ctx.response.body = Common.buildJson(
-            null,
-            400,
-            '无效的颜色编码。请提供有效的 HEX 颜色编码，例如：#FF5733 或 FF5733',
-          )
-          return
+          return json(c, null, 400, '无效的颜色编码。请提供有效的 HEX 颜色编码，例如：#FF5733 或 FF5733')
         }
 
         hex = normalizedHex
@@ -51,39 +47,36 @@ class ServiceColor {
 
       const data = this.convertColorFormats(hex)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = this.formatColorAsText(data)
-          break
+          return text(c, this.formatColorAsText(data))
         case 'markdown':
-          ctx.response.body = `# 🎨 颜色信息\n\n## ${data.name}\n\n<div style="background: ${data.hex}; width: 100%; height: 100px; border-radius: 8px;"></div>\n\n**HEX**: ${data.hex}\n\n**RGB**: rgb(${data.rgb.r}, ${data.rgb.g}, ${data.rgb.b})\n\n**HSL**: hsl(${data.hsl.h}°, ${data.hsl.s}%, ${data.hsl.l}%)\n\n**CMYK**: cmyk(${data.cmyk.c}%, ${data.cmyk.m}%, ${data.cmyk.y}%, ${data.cmyk.k}%)\n\n### 互补色\n\n**${data.complementary}** - ${data.complementary}`
-          break
+          return markdown(
+            c,
+            `# 🎨 颜色信息\n\n## ${data.name}\n\n<div style="background: ${data.hex}; width: 100%; height: 100px; border-radius: 8px;"></div>\n\n**HEX**: ${data.hex}\n\n**RGB**: rgb(${data.rgb.r}, ${data.rgb.g}, ${data.rgb.b})\n\n**HSL**: hsl(${data.hsl.h}°, ${data.hsl.s}%, ${data.hsl.l}%)\n\n**CMYK**: cmyk(${data.cmyk.c}%, ${data.cmyk.m}%, ${data.cmyk.y}%, ${data.cmyk.k}%)\n\n### 互补色\n\n**${data.complementary}** - ${data.complementary}`,
+          )
         case 'html':
-          ctx.response.headers.set('Content-Type', 'text/html; charset=utf-8')
-          ctx.response.body = this.formatColorAsHTML(data)
-          break
+          return c.body(this.formatColorAsHTML(data), 200, { 'Content-Type': 'text/html; charset=utf-8' })
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }
 
   handlePalette() {
-    return async (ctx) => {
-      const hex = (await Common.getParam('color', ctx.request)) || this.generateRandomColor()
+    return async (c: Context<Env>) => {
+      const hex = (await param(c, 'color')) || this.generateRandomColor()
 
       const normalizedHex = this.normalizeHex(hex)
 
       if (!this.isValidHex(normalizedHex)) {
-        ctx.response.status = 400
-        ctx.response.body = Common.buildJson(
+        return json(
+          c,
           null,
           400,
           'color 参数不是有效的 HEX 颜色编码。请提供有效的 6 位或 3 位 HEX 编码，例如：#FF5733 或 FF5733',
         )
-        return
       }
 
       const baseColor = this.hexToHSL(normalizedHex)
@@ -104,21 +97,19 @@ class ServiceColor {
         },
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = this.formatAsText(data)
-          break
+          return text(c, this.formatAsText(data))
         case 'markdown':
-          ctx.response.body = `# 🎨 配色方案\n\n## 基础颜色\n\n**${data.input.name}** - ${data.input.hex}\n\n${data.palettes.map((p: ColorPalette) => `### ${p.name}\n\n${p.description}\n\n${p.colors.map(c => `- **${c.name}** (${c.role}) - ${c.hex}`).join('\n')}\n`).join('\n')}`
-          break
+          return markdown(
+            c,
+            `# 🎨 配色方案\n\n## 基础颜色\n\n**${data.input.name}** - ${data.input.hex}\n\n${data.palettes.map((p: ColorPalette) => `### ${p.name}\n\n${p.description}\n\n${p.colors.map((c) => `- **${c.name}** (${c.role}) - ${c.hex}`).join('\n')}\n`).join('\n')}`,
+          )
         case 'html':
-          ctx.response.headers.set('Content-Type', 'text/html; charset=utf-8')
-          ctx.response.body = this.formatAsHTML(data)
-          break
+          return c.body(this.formatAsHTML(data), 200, { 'Content-Type': 'text/html; charset=utf-8' })
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
       }
     }
   }

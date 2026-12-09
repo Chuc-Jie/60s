@@ -1,29 +1,30 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown } from '../common.ts'
 
 class ServiceDongchedi {
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const list = await this.#fetch()
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = `懂车帝热搜\n\n${list
+          return text(c, `懂车帝热搜\n\n${list
             .slice(0, 20)
             .map((e, i) => `${i + 1}. ${e.title} (${e.score_desc})`)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'markdown':
-          ctx.response.body = `# 懂车帝热搜\n\n${list
+          return markdown(c, `# 懂车帝热搜\n\n${list
             .slice(0, 20)
             .map((e, i) => `${i + 1}. [${e.title}](${e.url}) \`${e.score_desc}\``)
-            .join('\n')}`
+            .join('\n')}`)
           break
 
         case 'json':
         default:
-          ctx.response.body = Common.buildJson(list)
-          break
+          return json(c, list)
       }
     }
   }

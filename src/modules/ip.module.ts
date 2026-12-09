@@ -1,4 +1,6 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown, clientIP } from '../common.ts'
 class ServiceIP {
   getClientIP(requestHeaders: Headers): string {
     const headerFields = ['x-forwarded-for', 'x-real-ip', 'x-client-ip', 'x-real-client-ip']
@@ -66,9 +68,9 @@ class ServiceIP {
   }
 
   handle() {
-    return async (ctx) => {
-      let ip = this.getClientIP(ctx.request.headers) || ctx.request.ip
-      const inputIp = ctx.request.url.searchParams.get('ip') || ''
+    return async (c: Context<Env>) => {
+      let ip = this.getClientIP(c.req.raw.headers) || clientIP(c)
+      const inputIp = c.req.query('ip') || ''
 
       // 优先使用请求参数中的 IP
       if (inputIp) {
@@ -84,22 +86,19 @@ class ServiceIP {
         }
       }
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text':
-          ctx.response.body = ip
-          break
+          return text(c, ip)
 
         case 'markdown': {
           const data = await this.fetchIpInfo(ip)
-          ctx.response.body = `# 🌐 IP 地址查询\n\n## ${ip}\n\n${data.continent ? `**洲**: ${data.continent}\n\n` : ''}${data.country ? `**国家**: ${data.country}\n\n` : ''}${data.prov ? `**省份**: ${data.prov}\n\n` : ''}${data.city ? `**城市**: ${data.city}\n\n` : ''}${data.district ? `**区县**: ${data.district}\n\n` : ''}${data.isp ? `**运营商**: ${data.isp}` : ''}`
-          break
+          return markdown(c, `# 🌐 IP 地址查询\n\n## ${ip}\n\n${data.continent ? `**洲**: ${data.continent}\n\n` : ''}${data.country ? `**国家**: ${data.country}\n\n` : ''}${data.prov ? `**省份**: ${data.prov}\n\n` : ''}${data.city ? `**城市**: ${data.city}\n\n` : ''}${data.district ? `**区县**: ${data.district}\n\n` : ''}${data.isp ? `**运营商**: ${data.isp}` : ''}`)
         }
 
         case 'json':
         default: {
           const data = await this.fetchIpInfo(ip)
-          ctx.response.body = Common.buildJson(data)
-          break
+          return json(c, data)
         }
       }
     }

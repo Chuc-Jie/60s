@@ -1,4 +1,6 @@
-import { Common } from '../common.ts'
+import type { Context } from 'hono'
+import type { Env } from '../types.ts'
+import { Common, json, text, markdown } from '../common.ts'
 
 class ServiceKfc {
   private lastFetchTime = 0
@@ -6,24 +8,22 @@ class ServiceKfc {
   private cache: string[] = []
 
   handle() {
-    return async (ctx) => {
+    return async (c: Context<Env>) => {
       const list = await this.#fetch()
       const result = Common.randomItem(list)
 
-      switch (ctx.state.encoding) {
+      switch (c.get('encoding')) {
         case 'text': {
-          ctx.response.body = result
-          break
+          return text(c, result)
         }
 
         case 'markdown': {
-          ctx.response.body = `# 🍗 疯狂星期四文案\n\n${result}\n\n---\n\n*v50 文案第 ${list.findIndex((item: string) => item === result) + 1} 条*`
-          break
+          return markdown(c, `# 🍗 疯狂星期四文案\n\n${result}\n\n---\n\n*v50 文案第 ${list.findIndex((item: string) => item === result) + 1} 条*`)
         }
 
         case 'json':
         default: {
-          ctx.response.body = Common.buildJson({
+          return json(c, {
             index: list.findIndex((item: string) => item === result),
             kfc: result,
           })
