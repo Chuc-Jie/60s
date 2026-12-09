@@ -1,7 +1,7 @@
 # 60s API 架构迁移记录（Oak → 手写 Vercel handler → Hono 5）
 
 > 本文档记录本项目从上游的 Deno / Oak 架构一路迁移到 Hono 5 的过程与最终架构。
-> 详细的分阶段调研与实施记录见 [`drafts/hono-migration-plan.md`](./drafts/hono-migration-plan.md)。
+> 详细的分阶段调研与实施记录见 [`hono-migration-plan.md`](./hono-migration-plan.md)。
 
 ---
 
@@ -137,6 +137,6 @@ pnpm run smoke        # 端到端冒烟，输出 "TOTAL n OK n DEGRADED n BAD n"
 
 ## 六、参考
 
-- 实施记录（分阶段、含每步验收）：[`drafts/hono-migration-plan.md`](./drafts/hono-migration-plan.md)
-- 框架调研（Oak→Hono 对照、官方文档来源）：[`drafts/hono-research.md`](./drafts/hono-research.md)
+- 实施记录（分阶段、含每步验收）：[`hono-migration-plan.md`](./hono-migration-plan.md)
+- 框架调研（Oak→Hono 对照、官方文档来源）：[`hono-research.md`](./hono-research.md)
 - Hono 文档：<https://hono.dev/docs>

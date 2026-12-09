@@ -1,5 +1,7 @@
 # Copilot 指导文档
 
+> ⚠️ 历史文档（2026-07）：描述 Hono 迁移前的 Oak / Vercel 架构，仅作记录保留；现行架构见 [architecture.md](../architecture.md)。
+
 本文档为 GitHub Copilot 提供项目编码指导，帮助生成符合项目规范的代码。
 
 ## 项目概述

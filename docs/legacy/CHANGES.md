@@ -1,5 +1,7 @@
 # 60s API · Vercel 改造记录
 
+> ⚠️ 历史文档（2026-07）：描述 Hono 迁移前的 Oak / Vercel 架构，仅作记录保留；现行架构见 [architecture.md](../architecture.md)。
+
 > 本文档记录将 [vikiboss/60s](https://github.com/vikiboss/60s) 从 Deno/Oak 架构迁移到 Vercel Serverless Functions 所做的一切改动，以及每项改动的理由。
 
 ---
@@ -212,7 +214,7 @@ Vercel 的 Node.js runtime 使用 CJS `(req, res)` 回调接口。Oak 的 `app.f
 2. `includeFiles: "src/**"` — **关键配置**。Vercel 默认只打包入口文件及其 trace 到的 `node_modules`，不会自动包含 `src/` 下的源文件。加上这个后，Vercel 编译入口时会把所有 `src/**` 文件一并打包，使得 `import '../src/modules/60s.module.ts'` 能正确解析
 3. `rewrites` — 把 `GET /health`、`GET /v2/60s` 等所有请求都路由到 `/api/index`
 
-> ⚠️ 这个配置经历了很多试错。见 [VERCEL_MIGRATION.md](./VERCEL_MIGRATION.md) 中的踩坑记录。
+> ⚠️ 这个配置经历了很多试错。见 [architecture.md](../architecture.md) 中的踩坑记录。
 
 ---
 

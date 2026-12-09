@@ -62,6 +62,7 @@ All entries import the single Hono instance from `src/app.ts`; nothing else is p
 - **`src/config.ts`** — env-driven config (`HOST`, `PORT`, `DEBUG`, `OVERSEAS_FIRST`, `ENCODING_PARAM_NAME`).
 - **`src/types.ts`** — `Env = { Variables: { encoding?: string } }`; every handler is typed `Context<Env>`.
 - **`src/docs-content.ts`** + `src/docs/` — the `/docs` page renderer.
+- **`docs/`** — 项目文档：`architecture.md`（现行架构与迁移记录）、`hono-migration-plan.md` / `hono-research.md`（Hono 迁移实施与调研）、`legacy/`（Hono 迁移前的历史文档，已过期）。
 
 ## Development Guidelines
 

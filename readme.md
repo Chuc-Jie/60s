@@ -99,7 +99,7 @@ Node.js 需要 **>= 22.12**（Hono 5 的 engines 下限，同时依赖原生 Typ
 | 部署 | Docker / Deno Deploy / CF Workers | Vercel 一键 / Docker / wrangler |
 | 模块代码 | — | 核心逻辑零改动，改为原生 Hono handler |
 
-详见 [VERCEL_MIGRATION.md](./VERCEL_MIGRATION.md)。
+详见 [docs/architecture.md](./docs/architecture.md)。
 
 ## 📁 项目结构
 
@@ -125,9 +125,9 @@ Node.js 需要 **>= 22.12**（Hono 5 的 engines 下限，同时依赖原生 Typ
 │   └── modules/          # 51 个业务模块（原生 Hono handler）
 ├── scripts/
 │   └── smoke-test.mjs    # 端到端冒烟测试（pnpm run smoke）
-├── drafts/               # Hono 迁移调研与实施记录
+├── docs/                 # 项目文档（architecture 现行；hono-* 计划/调研；legacy/ 历史）
 ├── vercel.json           # Vercel 部署配置
-├── VERCEL_MIGRATION.md   # 迁移技术记录
+├── CLAUDE.md             # AI 编码助手开发规范
 └── package.json
 ```
 

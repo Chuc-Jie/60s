@@ -186,7 +186,7 @@ Vercel rewrite /(.*) → /api/index
 | **A（推荐）** | `hono@5.0.0` | `@hono/node-server@2.1.11` | Node >= 22.12 |
 | B（保守兜底） | `hono@4.13.24` | 同上 | 无 |
 
-**v5 的破坏性变更逐条对本项目的影响**（子代理调研 + 本机实测，详见 `drafts/hono-research.md`）：
+**v5 的破坏性变更逐条对本项目的影响**（子代理调研 + 本机实测，详见 `hono-research.md`）：
 
 | v5 变更 | 影响 | 处理 |
 |---|---|---|
@@ -696,11 +696,11 @@ TOTAL 71  OK 61  DEGRADED 8  BAD 2
 2. **`compress()` / `etag()` 未评估**：对 image-proxy、图片二进制、RSS 的交互需实测，放阶段 C。
 3. **Vercel 零配置路线未验证**：Vercel 官方 Hono 指南（2026-11 更新）称入口 `export default app` 可零配置。但本项目走 `vercel.json` rewrite + `api/index.ts` 函数路径，我按 `(req,res)` 签名用 `getRequestListener(app.fetch)`（与现状签名一致、最稳）。是否改成 Vercel 原生 Hono 预设（需要动 vercel.json 与目录结构），待阶段 A 预览部署后再评估。
 4. **`api/` 目录是否保留**：Vercel 约定 `api/*` 为函数入口；若将来想根目录 `index.ts`，需改 `vercel.json`。本次不动。
-5. **`drafts/` 是否纳入版本库**：调研文档目前在 `drafts/hono-migration-plan.md`（未提交）。建议合并前移到 `docs/` 或删掉。
+5. **~~`drafts/` 是否纳入版本库~~（已落地）**：迁移计划与调研笔记已移入 `docs/`（`docs/hono-migration-plan.md`、`docs/hono-research.md`），`drafts/` 目录已移除。
 
 ## 11. 参考
 
-- 配套调研笔记：`drafts/hono-research.md`（619 行，Oak→Hono 概念对照表、内置中间件逐条用法、10 条坑、每条带来源 URL）。本计划以其为事实来源之一，但包行为以**本机解包实测**为准：`hono@5.0.0`、`@hono/node-server@2.1.11`、`@hono/vercel@1.0.1` 的 `dist` 与 `*.d.ts`。
+- 配套调研笔记：`hono-research.md`（619 行，Oak→Hono 概念对照表、内置中间件逐条用法、10 条坑、每条带来源 URL）。本计划以其为事实来源之一，但包行为以**本机解包实测**为准：`hono@5.0.0`、`@hono/node-server@2.1.11`、`@hono/vercel@1.0.1` 的 `dist` 与 `*.d.ts`。
 - 官方文档（对照用，具体路径以包内导出为准）：
   - Hono 总入口 <https://hono.dev/>
   - Context API <https://hono.dev/docs/api/context>
@@ -788,7 +788,7 @@ TOTAL 71  OK 61  DEGRADED 8  BAD 2
 | `package.json` | 新增 `bun` / `deno` / `cf:dev` / `cf:deploy` 四个脚本。 |
 | `CLAUDE.md` | 重写为 Hono 架构指南：入口表、中间件顺序、路由表、7 个响应助手、模块写法、三编码要求、常见坑；删除全部 Oak / `src/router.ts` / `RouterMiddleware` 内容。 |
 | `readme.md` | 框架改为 Hono 5、运行时恢复为 Node/Bun/Deno/CF、新增「多运行时」小节、项目结构树更新。 |
-| `VERCEL_MIGRATION.md` | 重写为三阶段迁移记录（Oak → 手写 fake ctx → Hono 5），含当前架构、Oak→Hono 映射、部署方式、踩坑表。 |
+| `docs/architecture.md`（原 `VERCEL_MIGRATION.md`） | 重写为三阶段迁移记录（Oak → 手写 fake ctx → Hono 5），含当前架构、Oak→Hono 映射、部署方式、踩坑表。 |
 | 删除 | `api/index.js`、`api/index.mjs`（旧 esbuild 产物，已被 `.gitignore` 忽略的本地残留，一并清理） |
 
 `wrangler.toml` 的 `main = "cf-worker.ts"` 与 `deno.json` 的 `exclude` 现在都指向真实存在的文件，无需改动。`Dockerfile` 的 `CMD ["node", "node.ts"]` 也因 `node.ts` 恢复而重新有效。
