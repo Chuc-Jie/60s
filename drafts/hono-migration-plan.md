@@ -772,7 +772,35 @@ TOTAL 71  OK 61  DEGRADED 8  BAD 2
 - 特殊响应实测 9 项全过：`image` 302、`image-proxy` `image/png` 306437 字节、`qrcode` GIF、RSS `application/xml`、`ncm-rank/:id` 路径参数、静态路径优先、404 文案、OPTIONS 204 + 三个 CORS 头、`encoding=text`。
 - `POST /v2/fanyi`、`/v2/hash`、`/v2/og`（JSON body）全部 200。
 
-已知遗留：多数模块里 `return X(...)` 之后仍保留着不可达的 `break`（约 80 处），是 codemod 保守处理的结果，不影响编译与运行，可随下次改动清理。`CLAUDE.md` 待阶段 C 统一刷新。
+已知遗留：多数模块里 `return X(...)` 之后仍保留着不可达的 `break`（约 80 处），是 codemod 保守处理的结果，不影响编译与运行，可随下次改动清理。
+
+## 14. 阶段 C 实施记录（已完成）
+
+目标：恢复多运行时入口，修正所有指向已删除文件的配置，刷新文档。
+
+新增/修改文件：
+
+| 文件 | 说明 |
+|---|---|
+| `bun.ts` | `Bun.serve({ fetch: app.fetch, port: config.port, hostname: config.host })`；实测 `PORT=4398 bun run bun.ts` → `/health` 200、`/v2/60s?encoding=text` 正常。 |
+| `deno.ts` | `(globalThis as any).Deno.serve({ port, hostname }, app.fetch)`；运行时 `--allow-net --allow-env`。本机未安装 deno，未实测。 |
+| `cf-worker.ts` | `export default { fetch: (req, env, ctx) => app.fetch(req, env, ctx) }`；`wrangler deploy --dry-run` 打包成功（4199 KiB / gzip 997 KiB）。 |
+| `package.json` | 新增 `bun` / `deno` / `cf:dev` / `cf:deploy` 四个脚本。 |
+| `CLAUDE.md` | 重写为 Hono 架构指南：入口表、中间件顺序、路由表、7 个响应助手、模块写法、三编码要求、常见坑；删除全部 Oak / `src/router.ts` / `RouterMiddleware` 内容。 |
+| `readme.md` | 框架改为 Hono 5、运行时恢复为 Node/Bun/Deno/CF、新增「多运行时」小节、项目结构树更新。 |
+| `VERCEL_MIGRATION.md` | 重写为三阶段迁移记录（Oak → 手写 fake ctx → Hono 5），含当前架构、Oak→Hono 映射、部署方式、踩坑表。 |
+| 删除 | `api/index.js`、`api/index.mjs`（旧 esbuild 产物，已被 `.gitignore` 忽略的本地残留，一并清理） |
+
+`wrangler.toml` 的 `main = "cf-worker.ts"` 与 `deno.json` 的 `exclude` 现在都指向真实存在的文件，无需改动。`Dockerfile` 的 `CMD ["node", "node.ts"]` 也因 `node.ts` 恢复而重新有效。
+
+验收结果：
+
+- `pnpm exec tsc --noEmit` 0 错误（包含新增的三个入口文件）。
+- `bun run bun.ts` 实测：`/health` 200、`/v2/60s?encoding=text` 返回正文。
+- `wrangler deploy --dry-run` 打包通过（无需登录，仅验证入口可打包）。
+- Deno 入口未实测（本机无 deno 二进制），代码形式与官方 `Deno.serve(handler)` 一致。
+
+至此阶段 A/B/C 全部完成，`feat/hono` 分支即为可合并状态。
 
 
 
