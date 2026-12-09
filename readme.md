@@ -1,10 +1,10 @@
 # ⏰ 60s API
 
-> 基于 [vikiboss/60s](https://github.com/vikiboss/60s) 的 **Vercel 自部署版本**，无需 Deno / Oak 运行时，即 fork 即用。
+> 基于 [vikiboss/60s](https://github.com/vikiboss/60s) 的 **Vercel 自部署版本**，底层已从 Deno / Oak 迁移到 **Hono 5**：同一份代码同时跑在 Node.js / Bun / Deno / Cloudflare Workers，即 fork 即用。
 
 ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white) ![Node.js](https://img.shields.io/badge/Node.js-22-6DA55F?logo=node.js&logoColor=white) [![群](https://img.shields.io/badge/%E4%BC%81%E9%B9%85%E7%BE%A4-595941841-ff69b4)](https://qm.qq.com/q/RpJXzgfAMG)
 
-一系列 **高质量、开源、可靠、全球 CDN 加速** 的开放 API 集合。已适配 Vercel Serverless Functions，移除 Oak 框架依赖，60+ 个接口可用（少数依赖上游的接口见下方「已知不可用接口」）。
+一系列 **高质量、开源、可靠、全球 CDN 加速** 的开放 API 集合。已适配 Vercel Serverless Functions，路由与中间件基于 Hono 5，60+ 个接口可用（少数依赖上游的接口见下方「已知不可用接口」）。
 
 | 🕘 周期资讯 | 🔥 热门榜单 | 🍱 实用功能 | 🎤 消遣娱乐 |
 |------------|------------|------------|------------|
@@ -42,6 +42,21 @@ curl https://60s.youyer.top/
 
 > 项目已预置 `vercel.json`，Vercel 会自动识别并部署。
 
+## 🖥 多运行时
+
+同一份 `src/app.ts`（Hono 实例）被四个入口复用，任选其一启动：
+
+```bash
+pnpm install
+
+pnpm run dev      # Node.js（端口 4398，watch 模式）
+pnpm run bun      # Bun（端口 4398）
+pnpm run deno     # Deno（需已安装 deno，--allow-net --allow-env）
+pnpm run cf:dev   # Cloudflare Workers 本地预览（wrangler）
+```
+
+Node.js 需要 **>= 22.12**（Hono 5 的 engines 下限，同时依赖原生 TypeScript 类型剥离，无需构建步骤）。
+
 ## 📋 通用参数
 
 所有接口均支持 `?encoding=` 切换输出格式：
@@ -75,12 +90,12 @@ curl https://60s.youyer.top/
 
 | | 原项目 (vikiboss/60s) | 本 Fork |
 |---|---|---|
-| 框架 | Oak (Deno-first) | 原生 Node.js |
-| 平台 | Deno Deploy | **Vercel** |
-| 运行时 | Deno / Bun / Node / CF | 仅 Node.js (Vercel) |
-| 依赖 | @oak/oak | ❌ 已移除 |
-| 部署 | Docker / Deno Deploy / CF Workers | Vercel 一键 |
-| 模块代码 | — | 核心逻辑零改动 |
+| 框架 | Oak (Deno-first) | **Hono 5** |
+| 平台 | Deno Deploy | **Vercel**（主） |
+| 运行时 | Deno / Bun / Node / CF | **Node.js / Bun / Deno / CF Workers** |
+| 依赖 | @oak/oak | hono + @hono/node-server |
+| 部署 | Docker / Deno Deploy / CF Workers | Vercel 一键 / Docker / wrangler |
+| 模块代码 | — | 核心逻辑零改动，改为原生 Hono handler |
 
 详见 [VERCEL_MIGRATION.md](./VERCEL_MIGRATION.md)。
 
@@ -88,15 +103,27 @@ curl https://60s.youyer.top/
 
 ```
 ├── api/
-│   └── index.ts          # Vercel Serverless Function 入口 + 路由
+│   └── index.ts          # Vercel 入口（getRequestListener(app.fetch)）
+├── node.ts               # Node.js 入口
+├── bun.ts                # Bun 入口
+├── deno.ts               # Deno 入口
+├── cf-worker.ts          # Cloudflare Workers 入口
 ├── src/
-│   ├── common.ts         # 公共工具（buildJson、md5、dayjs 等）
+│   ├── app.ts            # Hono 实例：中间件、站点路由、404/500
+│   ├── routes.ts         # 78 条 API 路由表 + ENDPOINTS
+│   ├── middlewares/
+│   │   └── encoding.ts   # encoding 参数 → c.set('encoding')
+│   ├── common.ts         # 公共工具 + 响应助手（json/text/markdown/...）
 │   ├── config.ts         # 配置
+│   ├── types.ts          # Env 类型（Context<Env>）
 │   ├── docs-content.ts   # /docs 页面入口（调用 docs/render.ts 生成 HTML）
 │   ├── docs/
 │   │   ├── render.ts     # 文档渲染器（搜索、锚点、复制、502 提示）
 │   │   └── data/         # 各分类接口的文档数据（参数、字段、示例）
-│   └── modules/          # 54 个业务模块（与原项目一致）
+│   └── modules/          # 51 个业务模块（原生 Hono handler）
+├── scripts/
+│   └── smoke-test.mjs    # 端到端冒烟测试（pnpm run smoke）
+├── drafts/               # Hono 迁移调研与实施记录
 ├── vercel.json           # Vercel 部署配置
 ├── VERCEL_MIGRATION.md   # 迁移技术记录
 └── package.json
