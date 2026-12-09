@@ -708,5 +708,35 @@ TOTAL 71  OK 61  DEGRADED 8  BAD 2
 - 现状代码事实来源：`api/index.ts`（1-90 行 FakeOakCtx、330-436 行 handler）、`src/common.ts`、`scripts/smoke-test.mjs`、`package.json`、`Dockerfile`、`wrangler.toml`、`deno.json`、`vercel.json`。
 - 78 条路由完整清单：`git show 566f618:api/index.ts`。
 
+## 12. 阶段 A 实施记录（已完成）
+
+落地文件：
+
+| 文件 | 说明 |
+|---|---|
+| `src/app.ts` | Hono 应用：encoding → (debug 时 logger) → cors；站点路由 `/`、`/health`、`/docs`、`/endpoints`、`/favicon.ico`；`notFound`/`onError` 复刻原 404/500 文案 |
+| `src/middlewares/encoding.ts` | 读 `config.encodingParamName` 写入 `c.set('encoding', ...)`（顺带修掉原入口硬编码 `'encoding'` 的隐性 bug） |
+| `src/routes.ts` | 75 条 `RouteDef`，顺序与原 `routes` 数组一致；`/v2/ncm-rank/(.+)` 正则改为 `/v2/ncm-rank/:id`；`ENDPOINTS` 派生 78 条路径清单 |
+| `src/hono-compat/oak-ctx.ts` | `createOakCtx(c, params)`：伪造 `request/state/response/params`，行为逐条对齐原 `createOakCtx`（含 ip 取值链、`body.json()` 吞异常、`type` setter 仅在未设 Content-Type 时写入、headers 可整体替换） |
+| `src/hono-compat/invoke.ts` | `oak(factory)` 把 `() => OakHandler` 包成 Hono handler；`toResponse` 复刻原序列化规则（默认 `application/json; charset=utf-8`、3xx 空 body、Uint8Array/ReadableStream/string 直出、其余 JSON.stringify） |
+| `api/index.ts` | 只剩 `export default getRequestListener(app.fetch)` |
+| `node.ts` | `serve({ fetch: app.fetch, port: config.port, hostname: config.host })` |
+| `scripts/smoke-test.mjs` | 改为 `app.request(path, { method })`，PATHS 与判定逻辑不变；`package.json` 增 `pnpm run smoke` |
+
+验收结果：
+
+- `pnpm run smoke` → `TOTAL 71 OK 60 DEGRADED 8 BAD 3`（基线 `OK 61 BAD 2`）。BAD 三条全部是上游问题：rednote（基线同样 BAD）、lyric（基线同样 BAD）、whois（RDAP 失败后 whois-raw `lookup: timeout`，网络抖动）。DEGRADED 8 条与基线逐条一致。
+- `pnpm exec tsc --noEmit` 通过（0 错误）。
+- `/endpoints` 输出与 `git show 566f618:api/index.ts` 的原 handler 逐项对比：78 条、顺序与内容 0 差异；404 文案逐字一致。
+- 特殊响应实测：`?encoding=image` 302+Location、`?encoding=image-proxy` `image/png` 306437 字节（ReadableStream 真流式）、`/v2/qrcode` GIF、`/v2/60s/rss` XML、`/v2/ncm-rank/3778678` 走路径参数、`/v2/ncm-rank/list` 静态优先、OPTIONS 预检 204 + 三个 CORS 头、`/nope` 404 文案一致。
+- `PORT=4398 node node.ts` 起服务正常，curl 探活 200。
+
+已知遗留（非本阶段目标）：
+
+1. `POST /v2/fanyi` 等 body 参数接口返回 400 —— 属 `Common.getParam` 的既有缺陷（首次解析 body 后只写缓存、没返回值），迁移前后行为一致，阶段 B 改造 `common.ts` 时一并修。
+2. `wrangler.toml` 仍指向已删除的 `cf-worker.ts`；Bun/Deno 入口尚未恢复 —— 属阶段 C。
+3. OPTIONS 预检多了 `Vary: Access-Control-Request-Headers`，CORS 头值分隔符与原来的 `GET, POST, OPTIONS` 已对齐，语义无影响。
+4. `CLAUDE.md` 仍在描述上游 Oak 架构（`src/app.ts` + `src/router.ts` + `src/middlewares/`），建议在阶段 B 结束后统一刷新。
+
 
 
