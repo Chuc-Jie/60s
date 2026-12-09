@@ -802,6 +802,17 @@ TOTAL 71  OK 61  DEGRADED 8  BAD 2
 
 至此阶段 A/B/C 全部完成，`feat/hono` 分支即为可合并状态。
 
+## 15. 收尾：rednote / lyric 上游异常降级为 502
+
+生产冒烟发现这两个接口固定 500（上游问题，非迁移引入），改为按设计降级，和其余 8 个接口一致：
+
+- `src/modules/rednote.module.ts`：新增 `#fetchHotList()`，把 fetch + 结构校验收敛到一处；`data.items` 缺失/为空或请求抛错时返回 `{ reason }`，handler 转为 `upstreamUnavailable(c, reason)` → 502。
+- `src/modules/lyric.module.ts`：`#fetchLyric()` 的异常（上游返回 HTML 使 `searchRes.json()` 抛 SyntaxError）不再 rethrow 成 500，改为转成失败结果并 `upstreamUnavailable(c, ...)` → 502；返回 `null` 时仍是 404「未找到歌曲或歌词」。
+- `scripts/smoke-test.mjs`：`DEGRADED` 白名单补 `/v2/rednote`、`/v2/lyric`（后者依靠 `path.split('?')[0]` 匹配带参请求）。
+- `src/docs/data/hot.ts`、`src/docs/data/tools.ts` 补 `degraded` 说明；`readme.md`「已知不可用接口」表补两行。
+
+验收：`pnpm exec tsc --noEmit` 0 错误；`pnpm run smoke` → `TOTAL 71 OK 62 DEGRADED 9 BAD 0`（本轮 `/v2/exchange-rate` 上游正常返回 200，故 DEGRADED 9 = 8 + rednote + lyric − exchange-rate）。两个接口实测 502 + 统一文案，`/docs` 页同步展示降级说明。
+
 
 
 

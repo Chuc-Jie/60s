@@ -31,6 +31,8 @@ const DEGRADED = new Set([
   '/v2/maoyan/realtime/movie',
   '/v2/maoyan/realtime/tv',
   '/v2/maoyan/realtime/web',
+  '/v2/rednote',
+  '/v2/lyric',
 ])
 
 async function call(path, method = 'GET') {

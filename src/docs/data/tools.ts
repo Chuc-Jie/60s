@@ -622,6 +622,7 @@ export const toolsEndpoints: EndpointDoc[] = [
     method: 'GET',
     path: '/v2/lyric',
     summary: '按歌名搜索并返回 LRC 歌词，含逐行时间轴、原始歌词与纯文本版本。',
+    degraded: 'QQ 音乐搜索接口对服务器请求返回非 JSON（风控或限流），当前统一返回 502；上游恢复后自动可用',
     params: [
       { name: 'query', type: 'string', required: true, desc: '歌曲名，可带歌手名提高命中率' },
       { name: 'clean', type: 'string', default: 'true', desc: '是否过滤词曲、制作人等歌曲信息行；只有传 false 才保留' },

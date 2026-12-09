@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import type { Env } from '../types.ts'
-import { Common, json, text, markdown, argsRequired } from '../common.ts'
+import { Common, json, text, markdown, argsRequired, upstreamUnavailable } from '../common.ts'
 
 class ServiceLyric {
   handle() {
@@ -13,12 +13,21 @@ class ServiceLyric {
 
       const clean = c.req.query('clean') !== 'false'
 
-      const data = await this.#fetchLyric(query, clean).catch((err) => {
-        throw new Error(`搜索歌曲 ID 失败: ${err instanceof Error ? err.message : String(err)}`)
-      })
+      const fetched = await this.#fetchLyric(query, clean).then(
+        (value) => ({ value }),
+        (error): { error: string } => ({ error: error instanceof Error ? error.message : String(error) }),
+      )
+
+      if ('error' in fetched) {
+        return upstreamUnavailable(
+          c,
+          `QQ 音乐接口请求失败（${fetched.error}），通常是上游接口变更、风控拦截或网络不可达`,
+        )
+      }
+
+      const data = fetched.value
 
       if (!data) {
-        
         return json(c, null, 404, '未找到歌曲或歌词')
       }
 
@@ -27,7 +36,10 @@ class ServiceLyric {
           return text(c, data.formatted)
 
         case 'markdown':
-          return markdown(c, `# 🎵 ${data.title}\n\n**演唱**: ${data.artists.join(', ')}\n\n**专辑**: ${data.album}\n\n---\n\n${data.formatted}`)
+          return markdown(
+            c,
+            `# 🎵 ${data.title}\n\n**演唱**: ${data.artists.join(', ')}\n\n**专辑**: ${data.album}\n\n---\n\n${data.formatted}`,
+          )
 
         case 'json':
         default:

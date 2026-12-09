@@ -83,6 +83,8 @@ Node.js 需要 **>= 22.12**（Hono 5 的 engines 下限，同时依赖原生 Typ
 | `GET /v2/olympics` | `olympics.com` 对服务器 IP 返回 403/429；`/v2/olympics/events` 正常 |
 | `GET /v2/beta/kuan` | 酷安 API 的 `X-App-Token` 已失效（403） |
 | `GET /v2/beta/qq/profile` | 腾讯 WAF 要求登录态，服务端匿名请求被拦截（need login） |
+| `GET /v2/rednote` | 小红书热点接口返回结构变更（`data.items` 缺失），疑似风控或接口改动 |
+| `GET /v2/lyric?query=...` | QQ 音乐搜索接口对服务器返回非 JSON（风控/限流），HTTP 200 但无法解析 |
 
 > 这些接口的返回示例：`{"code":502,"message":"接口暂不可用：猫眼专业版已启用反爬保护，服务端无法获取实时数据（…）。这属于上游数据源侧的限制…","data":null}`
 

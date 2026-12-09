@@ -250,6 +250,7 @@ export const hotEndpoints: EndpointDoc[] = [
     method: 'GET',
     path: '/v2/rednote',
     summary: '小红书热点榜，返回热点词、热度文案与热点类型标签。',
+    degraded: '小红书热点接口的返回结构已变（data.items 缺失或为空），通常是上游接口变更或风控拦截，当前统一返回 502；上游恢复后自动可用',
     params: [],
     fields: [
       { name: 'rank', type: 'number', desc: '榜单位次' },
