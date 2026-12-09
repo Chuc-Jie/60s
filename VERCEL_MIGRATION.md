@@ -1,197 +1,142 @@
-# 60s API 迁移到 Vercel — 技术记录
+# 60s API 架构迁移记录（Oak → 手写 Vercel handler → Hono 5）
 
-> 从 Deno/Oak 架构迁移到 Vercel Serverless Functions，所有 65 个 API 接口保持不变。
-
----
-
-## 问题背景
-
-原项目 [vikiboss/60s](https://github.com/vikiboss/60s) 基于 **Deno + Oak 框架**，设计目标是多运行时（Deno / Node / Bun / Cloudflare Workers），但**不包含 Vercel**。直接部署到 Vercel 遇到两个致命问题：
-
-1. **Oak 不与 Vercel 兼容**：Oak 的 `.fetch()` 返回 `Request → Response` 的 Web API 格式，但 Vercel Node.js Runtime 使用的是传统 `(req, res)` 回调模式，两者无法对接。
-2. **`.ts` 扩展名导入**：源码中所有 import 都带 `.ts` 后缀（如 `import { x } from './foo.ts'`），Vercel 内置的 ncc 打包器无法处理这种写法，编译直接失败。
+> 本文档记录本项目从上游的 Deno / Oak 架构一路迁移到 Hono 5 的过程与最终架构。
+> 详细的分阶段调研与实施记录见 [`drafts/hono-migration-plan.md`](./drafts/hono-migration-plan.md)。
 
 ---
 
-## 最终方案总结
+## 一、历史：三个阶段
 
-| 问题 | 解决 |
-|------|------|
-| `ERR_MODULE_NOT_FOUND src/modules/60s.module.ts` | esbuild 打包所有源码到单个 `api/index.mjs` |
-| `default export returned a Response — signature is (req,res) => void` | 改用 Vercel 原生 `(req, res)` 回调接口 |
-| CJS 的 `module.exports` 被覆盖 | 改用 ESM 格式，`export default` 无此问题 |
-| Vercel 编译 `.ts` 入口失败 | 构建脚本先编译为 `.mjs`，然后删除 `.ts` |
+| 阶段 | 框架 | 入口 | 状态 |
+|---|---|---|---|
+| 上游 | Oak（Deno first） | `deno.ts` / `node.ts` / `bun.ts` / `cf-worker.ts` | 上游保留 |
+| 第一次改造 | 无（手写 fake Oak ctx） | `api/index.ts`（约 400 行，Node `(req, res)`） | 已废弃 |
+| 现在 | **Hono 5** | `node.ts` / `bun.ts` / `deno.ts` / `cf-worker.ts` / `api/index.ts`（5 行适配器） | 当前 |
 
-### 改动量
+第一次改造为了让项目跑在 Vercel 上，删掉了 Oak、`src/app.ts`、`src/router.ts` 和 7 个中间件，
+在 `api/index.ts` 里伪造了一个 Oak `ctx`（`ctx.request` / `ctx.response` / `ctx.state`），
+让 51 个业务模块误以为仍在 Oak 环境里。这个方案能用，但代价是：
 
-| 类型 | 文件 |
-|------|------|
-| 删除 | `src/app.ts`、`src/router.ts`、7 个 middleware、4 个运行时入口 |
-| 新增 | `scripts/build-vercel.mjs`（esbuild 构建脚本） |
-| 修改 | `api/index.ts`（fake Oak ctx + 路由表）、`vercel.json`（buildCommand）、`package.json`（去 Oak/加 esbuild） |
-| 模块 | 52 个文件的类型导入（去掉 `RouterMiddleware`），核心逻辑**一行未动** |
+- 路由、CORS、错误处理、编码协商全部手写在 Vercel 入口里，和框架无关、无法复用；
+- Deno / Bun / Cloudflare Workers 入口全部失效（`wrangler.toml`、`Dockerfile`、`deno.json` 长期指向已删除的文件）；
+- 类型层面只有手写的 `FakeOakCtx`，没有任何约束力。
+
+迁移到 Hono 5 后，这些全部回归框架能力，业务模块改为原生 Hono handler。
 
 ---
 
-## 解决方案：三步改造
-
-### 第 1 步：去掉 Oak，用适配层替代
-
-不修改任何业务模块代码，只替换 HTTP 层。
-
-**删掉的 4 类文件**（全部是 Oak 专属）：
-
-| 文件 | 作用 |
-|------|------|
-| `src/app.ts` | Oak Application 实例 |
-| `src/router.ts` | Oak Router 路由定义 |
-| `src/middlewares/*`（7 个文件） | CORS、编码、错误处理、日志等 |
-| `node.ts` / `deno.ts` / `bun.ts` / `cf-worker.ts` | 各运行时入口 |
-
-**新增的核心文件**：`api/index.ts`（约 400 行）
+## 二、当前架构
 
 ```
-api/index.ts
-├── createOakCtx()     → 伪造 Oak ctx 对象（request / response / state）
-├── 路由表（60+ 路径）  → 正则匹配，分发到各模块的 handle()
-└── export default handler(req, res) → Vercel 原生入口
+                    ┌─ node.ts        (@hono/node-server serve)
+                    ├─ bun.ts         (Bun.serve)
+请求 ──► src/app.ts ─┼─ deno.ts        (Deno.serve)
+        (Hono 5)    ├─ cf-worker.ts   (export default { fetch })
+                    └─ api/index.ts   (getRequestListener(app.fetch) → Vercel)
+                              │
+                              ▼
+                    src/routes.ts  ── 78 条 app.all(路径)
+                              │
+                              ▼
+                    src/modules/**/*.module.ts  ── 原生 Hono handler
 ```
 
-`createOakCtx()` 用一个普通对象模拟 Oak 的 `ctx`，让所有模块误以为还在 Oak 环境里：
+### 分层
 
-```ts
-// 模块代码完全不用改，它拿到的 ctx 长这样：
-ctx.request.url.searchParams   // 原生 URL 对象，搜参正常
-ctx.state.encoding             // encoding 参数值
-ctx.response.body = data       // 设置响应体
-ctx.response.status = 404      // 设置状态码
-ctx.response.headers.set(...)  // 设置响应头
-```
+| 文件 | 职责 |
+|---|---|
+| `src/app.ts` | `new Hono<Env>({ strict: true })`；中间件顺序 `encoding → logger(DEBUG) → cors`；站点路由 `/`、`/health`、`/docs`、`/endpoints`、`/favicon.ico`；`app.notFound()`（404 原文案）；`app.onError()`（500 原文案） |
+| `src/routes.ts` | 78 条路由表 `{ path, factory }`，`app.all(path, factory())`；`ENDPOINTS` 由同一张表派生 |
+| `src/middlewares/encoding.ts` | 读 `encoding` query（名字由 `ENCODING_PARAM_NAME` 配置）写入 `c.set('encoding', ...)` |
+| `src/types.ts` | `Env = { Variables: { encoding?: string } }`，所有 handler 类型为 `Context<Env>` |
+| `src/common.ts` | `Common.*` 工具 + 7 个 Hono 响应助手：`json` / `text` / `markdown` / `argsRequired` / `upstreamUnavailable` / `clientIP` / `param` |
+| `src/config.ts` | `HOST` / `PORT` / `DEBUG` / `OVERSEAS_FIRST` / `ENCODING_PARAM_NAME` |
 
-**改动量**：模块代码 0 行改动（仅去掉了类型注解 `RouterMiddleware`）。
+### 与 Oak 的映射
 
-### 第 2 步：适配 Vercel 的函数签名
+| Oak | Hono |
+|---|---|
+| `ctx.request.url.searchParams.get(k)` | `c.req.query(k)` |
+| `ctx.request.body({ type: 'json' })` | `await c.req.json()`（裸 `JSON.parse`，需 `.catch()`） |
+| `ctx.response.body = x` | `return c.body(...)` / `return json(c, x)` |
+| `ctx.response.status = n` | 传 `status` 参数给响应方法 |
+| `ctx.response.headers.set(k, v)` | 第三个参数传 `Record<string, string>` |
+| `ctx.response.redirect(url)` | `c.redirect(url, 302)` |
+| `ctx.state.encoding` | `c.get('encoding')` |
+| `ctx.params.id` | `c.req.param('id')` |
+| `ctx.request.ip` | `clientIP(c)`（`x-forwarded-for` → `x-real-ip`） |
 
-Vercel 的 Node.js Runtime 期望的函数签名是：
+---
 
-```ts
-// ❌ Vercel 不认这种（返回 Response 会被忽略）
-export default (req: Request) => new Response('ok')
+## 三、部署
 
-// ✅ 必须用传统 Node.js 回调
-export default (req: IncomingMessage, res: ServerResponse) => {
-  res.writeHead(200)
-  res.end('ok')
-}
-```
+### Vercel（主）
 
-在 `api/index.ts` 的入口函数中做了转换：
-
-```
-IncomingMessage + ServerResponse
-        ↓ 解析 headers / body
-   标准 Request 对象
-        ↓ 传给 createOakCtx()
-   伪造的 Oak ctx
-        ↓ 传给模块的 handle()
-   ctx.response.body 被赋值
-        ↓ 写回 ServerResponse
-   响应发送到客户端
-```
-
-### 第 3 步：esbuild 打包
-
-Vercel 自己的打包器（ncc）处理不了 `.ts` 扩展名导入，改用 esbuild 在构建阶段把所有源码打成一个文件。
-
-**构建脚本** `scripts/build-vercel.mjs`：
-
-```js
-import * as esbuild from 'esbuild'
-
-await esbuild.build({
-  entryPoints: ['api/index.ts'],
-  bundle: true,           // 全量打包，源码 + node_modules 都内联
-  platform: 'node',
-  target: 'node20',
-  format: 'esm',          // ESM 格式，避免 CJS 的 module.exports 排序问题
-  outfile: 'api/index.mjs',
-  external: ['node:*'],   // Node.js 原生模块不打包
-})
-
-// 删掉 api/index.ts，Vercel 只看到编译后的 .mjs
-unlinkSync('api/index.ts')
-```
-
-**vercel.json**：
+`vercel.json` 保持不变：
 
 ```json
 {
-  "buildCommand": "pnpm run build:vercel",
+  "functions": { "api/index.ts": { "includeFiles": "src/**" } },
   "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
 }
 ```
 
-构建流程：`Vercel clone 仓库 → pnpm install → pnpm run build:vercel（esbuild） → 部署 api/index.mjs`
+`api/index.ts` 只有一行有效逻辑：
 
----
+```ts
+import { getRequestListener } from '@hono/node-server'
+import { app } from '../src/app.ts'
 
-## 最终架构
-
-```
-Vercel 请求
-  │
-  ▼
-vercel.json rewrite: /(.*) → /api/index
-  │
-  ▼
-api/index.mjs (esbuild 打包的 6.5MB ESM 单文件)
-  ├── createOakCtx()       适配层
-  ├── 路由匹配（正则）
-  └── 分发到 src/modules/  所有业务模块（构建时内联）
-       ├── 60s.module.ts
-       ├── weather.module.ts
-       ├── weibo.module.ts
-       ├── ... (52 个模块)
-       └── common.ts / config.ts
+export default getRequestListener(app.fetch)
 ```
 
----
+`getRequestListener` 返回的正是 Vercel Node.js Runtime 需要的 `(req, res)` 签名，
+**不要**改成 `@hono/vercel` 的 `handle()` —— 那个是 Edge Runtime 的 Web 签名。
 
-## 依赖变化
+### 其他运行时
 
-| 依赖 | 原项目 | 新项目 | 原因 |
-|------|--------|--------|------|
-| `@oak/oak` | 运行时依赖 | ❌ 移除 | Oak 与 Vercel 不兼容 |
-| `esbuild` | — | ✅ devDependency | 构建时打包用 |
+```bash
+pnpm run dev      # Node.js
+pnpm run bun      # Bun
+pnpm run deno     # Deno
+pnpm run cf:dev   # Cloudflare Workers
+```
 
-其余 10 个业务依赖（cheerio, dayjs, tyme4ts, fontkit...）全部保留不变。
-
----
-
-## 踩过的坑
-
-| 坑 | 现象 | 原因 | 解决 |
-|----|------|------|------|
-| CJS module.exports 被覆盖 | `require()` 返回空对象 | esbuild CJS 格式中，出口语句后面还有代码，后续模块初始化重置了 `module.exports` | 改用 ESM 格式 |
-| Vercel 不认 Web API 签名 | 极简 handler 也 500 | Vercel Node.js Runtime 用的是 `(req, res)` 旧接口 | 入口改用 legacy 签名，手动转换 |
-| 源码文件找不到 | `ERR_MODULE_NOT_FOUND src/modules/60s.module.ts` | Vercel 只部署 `api/` 下的文件，`src/` 目录不会被包含 | esbuild 全量打包到一个文件 |
-| `includeFiles` 不编译 | 加了 `includeFiles` 但 `.ts` 文件不能被 Node.js 直接 import | Vercel 原样复制源文件但不编译 | 放弃 includeFiles，走 esbuild 打包 |
+`wrangler.toml` 的 `main = "cf-worker.ts"` 现指向真实存在的文件，`nodejs_compat` 已开启。
+`deno.json` 的 `exclude` 保留 `node.ts` / `bun.ts` / `cf-worker.ts`（各自依赖不同运行时的全局类型）。
 
 ---
 
-## 本地开发
+## 四、Local development
 
 ```bash
 pnpm install
-pnpm run dev    # → http://localhost:4398（用 node.ts 启动，保留 Oak 风格本地开发）
+pnpm run dev          # http://localhost:4398（watch）
+pnpm exec tsc --noEmit  # 必须 0 错误
+pnpm run smoke        # 端到端冒烟，输出 "TOTAL n OK n DEGRADED n BAD n"
 ```
 
-如需测试 Vercel 构建产物：
+冒烟测试直接驱动 Hono app（`app.request`），覆盖 70+ 条路径、三种编码与 8 个已知 502 降级接口。
+新增接口时请把它加入 `scripts/smoke-test.mjs` 的 `PATHS`。
 
-```bash
-pnpm run build:vercel
-node -e "import('./api/index.mjs').then(m => {
-  require('http').createServer(m.default).listen(3000)
-})"
-# → http://localhost:3000/health
-```
+---
+
+## 五、踩过的坑
+
+| 坑 | 现象 | 解决 |
+|---|---|---|
+| `upstreamUnavailable(c, ...)` 后跟裸 `return` | 返回空 body 200（smoke 显示 NONJSON） | 必须 `return upstreamUnavailable(c, ...)`，否则 `Response` 被丢弃 |
+| `c.body(stream, status, response.headers)` | `TypeError: v is not iterable` | `Headers` 需先转成 `Record<string, string>` |
+| `c.json()` 默认 Content-Type | `application/json`（无 charset） | 统一用 `json(c, ...)` 助手，固定 `application/json; charset=utf-8` |
+| cors 默认 `allowHeaders: []` | 缺少 `Access-Control-Allow-Headers: *` | 显式传 `allowHeaders: ['*']`，`allowMethods: ['GET, POST, OPTIONS']` |
+| `Common.getParam` 解析 POST body 后忘记 return | `/v2/fanyi`、`/v2/hash`、`/v2/og` 一律 400 | 用 `await param(c, name, true)` |
+| Hono 5 通配符与 v4 语义不同 | 尾斜杠 / `*` 路由匹配差异 | `new Hono({ strict: true })` 保持精确匹配 |
+| 模块内局部变量 `text` 遮蔽助手函数 | `tsc`：`Type 'String' is not callable` | 局部变量改名（如 `content` / `queryText`） |
+
+---
+
+## 六、参考
+
+- 实施记录（分阶段、含每步验收）：[`drafts/hono-migration-plan.md`](./drafts/hono-migration-plan.md)
+- 框架调研（Oak→Hono 对照、官方文档来源）：[`drafts/hono-research.md`](./drafts/hono-research.md)
+- Hono 文档：<https://hono.dev/docs>
