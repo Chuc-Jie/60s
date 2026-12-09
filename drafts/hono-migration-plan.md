@@ -812,6 +812,7 @@ TOTAL 71  OK 61  DEGRADED 8  BAD 2
 - `src/docs/data/hot.ts`、`src/docs/data/tools.ts` 补 `degraded` 说明；`readme.md`「已知不可用接口」表补两行。
 
 验收：`pnpm exec tsc --noEmit` 0 错误；`pnpm run smoke` → `TOTAL 71 OK 62 DEGRADED 9 BAD 0`（本轮 `/v2/exchange-rate` 上游正常返回 200，故 DEGRADED 9 = 8 + rednote + lyric − exchange-rate）。两个接口实测 502 + 统一文案，`/docs` 页同步展示降级说明。
+- 已通过 PR #1 合并进 `main`（merge commit `7a0c426`）；Vercel 项目的生产分支（Settings → Environments → Production → Branch Tracking）从 `feat/hono` 切回 `main`，之后的生产部署由 `main` 触发。
 
 
 
