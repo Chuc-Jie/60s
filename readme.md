@@ -4,7 +4,7 @@
 
 ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white) ![Node.js](https://img.shields.io/badge/Node.js-22-6DA55F?logo=node.js&logoColor=white) [![群](https://img.shields.io/badge/%E4%BC%81%E9%B9%85%E7%BE%A4-595941841-ff69b4)](https://qm.qq.com/q/RpJXzgfAMG)
 
-一系列 **高质量、开源、可靠、全球 CDN 加速** 的开放 API 集合。已适配 Vercel Serverless Functions，路由与中间件基于 Hono 5，60+ 个接口可用（少数依赖上游的接口见下方「已知不可用接口」）。
+一系列 **高质量、开源、可靠、全球 CDN 加速** 的开放 API 集合。已适配 Vercel Serverless Functions，路由与中间件基于 Hono 5，60+ 个接口可用，并带有内存 + CDN 两级响应缓存（少数依赖上游的接口见下方「已知不可用接口」）。
 
 | 🕘 周期资讯 | 🔥 热门榜单 | 🍱 实用功能 | 🎤 消遣娱乐 |
 |------------|------------|------------|------------|
@@ -57,6 +57,42 @@ pnpm run cf:dev   # Cloudflare Workers 本地预览（wrangler）
 
 Node.js 需要 **>= 22.12**（Hono 5 的 engines 下限，同时依赖原生 TypeScript 类型剥离，无需构建步骤）。
 
+本地校验：
+
+```bash
+pnpm run smoke          # 端到端冒烟测试，覆盖约 70 个真实接口
+pnpm exec tsc --noEmit  # 类型检查（必须零错误）
+```
+
+## 🐳 Docker
+
+```bash
+pnpm run docker:build    # 构建镜像
+pnpm run docker:run      # 后台运行，映射宿主机 4399 端口
+pnpm run docker:re-run   # 替换旧容器重新运行
+```
+
+> 容器内监听 `4399`（`Dockerfile` 中 `EXPOSE 4399`），与 `pnpm run dev` 的 `4398` 不冲突。
+
+## ⚡ 性能与缓存
+
+Node / Vercel 入口在业务 handler 之前挂了一层 GET 响应缓存（`src/middlewares/cache.ts`），与 CDN、模块内缓存三层协同：
+
+| 层 | 位置 | 作用 |
+|----|------|------|
+| CDN | Vercel Edge | 响应带 `s-maxage` + `stale-while-revalidate`，命中不回源、不消耗函数调用 |
+| 进程内存 | 每个函数实例 | 命中直接返回，不进业务 handler；上限 400 条 / 64MB，FIFO 近似 LRU |
+| 模块内 | 各 module | 热门榜单类接口的短 TTL 缓存，兜住回源瞬间的并发 |
+
+- **single-flight**：同一 URL 并发未命中时只打一次上游，其余请求等同一结果（实测 30 并发微博热搜，上游调用 30 → 1 次）
+- **条件请求**：缓存响应带 `ETag`，客户端带 `If-None-Match` 时返回 `304 Not Modified`
+- **预 gzip**：大于 1KB 的文本响应在入库前压好，命中时按 `Accept-Encoding` 直接回，省 CPU
+- **`X-Cache` 响应头**：`HIT` / `MISS`（single-flight 的跟随者也标 `MISS`），便于确认缓存是否生效
+- **路由懒加载**：`src/routes.ts` 里每个路由的模块都动态 `import()`，cheerio / fontkit 等重依赖不进冷启动
+- **上游超时兜底**：`src/fetch.ts` 给没传 `signal` 的请求统一加 10s 超时，避免一个挂起的上游把整个函数拖到 `maxDuration`
+
+TTL 按接口更新频率设定（热搜 120s、天气实时 600s、百科 / 二维码 / 歌词 86400s），随机接口与依赖客户端 IP 的接口不缓存。只缓存 `200` 响应，`502` 等错误不缓存，上游恢复后立即自愈。排查问题时可以用 `DISABLE_HTTP_CACHE=1` 关掉这一层。
+
 ## 📋 通用参数
 
 所有接口均支持 `?encoding=` 切换输出格式：
@@ -68,6 +104,18 @@ Node.js 需要 **>= 22.12**（Hono 5 的 engines 下限，同时依赖原生 Typ
 | `markdown` | Markdown，适合文档/AI 消费 |
 
 > `/v2/60s` 额外支持 `image`（图片直链）和 `image-proxy`（代理图片）。
+
+## ⚙️ 环境变量
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| `HOST` | `0.0.0.0` | 监听地址 |
+| `PORT` | `4399` | 监听端口；`dev` / `start` / `bun` / `deno` 脚本里固定为 `4398` |
+| `DEBUG` | 未设置 | 设置任意非空值开启请求日志与 `Common.debug` 输出 |
+| `OVERSEAS_FIRST` | 未设置 | 设置后 GitHub 裸链优先、jsDelivr 次之（默认先走国内可用的 jsdmirror 镜像） |
+| `ENCODING_PARAM_NAME` | `encoding` | 输出格式参数名，可改成 `?format=text` 这类写法 |
+| `FETCH_TIMEOUT_MS` | `10000` | 未显式传 `signal` 的上游请求统一超时（毫秒） |
+| `DISABLE_HTTP_CACHE` | 未设置 | `1` / `true` 关闭响应缓存中间件，内存缓存与 CDN 缓存头都不再生效 |
 
 ## ⚠️ 已知不可用接口（502 降级）
 
@@ -97,6 +145,7 @@ Node.js 需要 **>= 22.12**（Hono 5 的 engines 下限，同时依赖原生 Typ
 | 运行时 | Deno / Bun / Node / CF | **Node.js / Bun / Deno / CF Workers** |
 | 依赖 | @oak/oak | hono + @hono/node-server |
 | 部署 | Docker / Deno Deploy / CF Workers | Vercel 一键 / Docker / wrangler |
+| 缓存 | 无 | 内存 LRU + CDN `s-maxage`，single-flight、ETag/304、预 gzip |
 | 模块代码 | — | 核心逻辑零改动，改为原生 Hono handler |
 
 详见 [docs/architecture.md](./docs/architecture.md)。
@@ -112,19 +161,22 @@ Node.js 需要 **>= 22.12**（Hono 5 的 engines 下限，同时依赖原生 Typ
 ├── cf-worker.ts          # Cloudflare Workers 入口
 ├── src/
 │   ├── app.ts            # Hono 实例：中间件、站点路由、404/500
-│   ├── routes.ts         # 78 条 API 路由表 + ENDPOINTS
+│   ├── routes.ts         # 75 条路由定义（动态 import），/endpoints 共 78 条路径
 │   ├── middlewares/
-│   │   └── encoding.ts   # encoding 参数 → c.set('encoding')
+│   │   ├── encoding.ts   # encoding 参数 → c.set('encoding')
+│   │   └── cache.ts      # GET 响应缓存（内存 LRU + single-flight + ETag/304 + 预 gzip）
 │   ├── common.ts         # 公共工具 + 响应助手（json/text/markdown/...）
 │   ├── config.ts         # 配置
 │   ├── types.ts          # Env 类型（Context<Env>）
+│   ├── fetch.ts          # fetch 包装（默认 10s 超时）
 │   ├── docs-content.ts   # /docs 页面入口（调用 docs/render.ts 生成 HTML）
 │   ├── docs/
 │   │   ├── render.ts     # 文档渲染器（搜索、锚点、复制、502 提示）
 │   │   └── data/         # 各分类接口的文档数据（参数、字段、示例）
 │   └── modules/          # 51 个业务模块（原生 Hono handler）
 ├── scripts/
-│   └── smoke-test.mjs    # 端到端冒烟测试（pnpm run smoke）
+│   ├── smoke-test.mjs    # 端到端冒烟测试（pnpm run smoke）
+│   └── bench.mjs         # 本机延迟基准（node scripts/bench.mjs，默认打 4400 端口）
 ├── docs/                 # 项目文档（architecture 现行；hono-* 计划/调研；legacy/ 历史）
 ├── vercel.json           # Vercel 部署配置
 ├── CLAUDE.md             # AI 编码助手开发规范
