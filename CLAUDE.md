@@ -29,6 +29,9 @@ pnpm run smoke
 # Type check (must stay at zero errors)
 pnpm exec tsc --noEmit
 
+# 检查上游是否有新的接口改动（--fetch 先拉取 upstream）
+node scripts/upstream-check.mjs
+
 # Docker
 pnpm run docker:build
 pnpm run docker:run

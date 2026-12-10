@@ -22,5 +22,6 @@
 ## 其他文档在哪里
 
 - 根目录 [readme.md](../readme.md) — 项目介绍、部署方式、接口清单
+- 根目录 [CHANGES.md](../CHANGES.md) — 版本变更记录（同步上游行为与 fork 自有改动）
 - 根目录 [CLAUDE.md](../CLAUDE.md) — 面向 AI 编码助手的开发规范（现行 Hono 架构）
 - 运行时接口文档由 `/docs` 页面提供，数据源在 `src/docs/data/`
