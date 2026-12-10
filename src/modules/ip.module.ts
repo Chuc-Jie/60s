@@ -1,6 +1,24 @@
 import type { Context } from 'hono'
 import type { Env } from '../types.ts'
 import { Common, json, text, markdown, clientIP } from '../common.ts'
+/** 洲代号 → 中文名，ip.sb 返回的是 continent_code */
+const CONTINENT_NAMES: Record<string, string> = {
+  AF: '非洲',
+  AN: '南极洲',
+  AS: '亚洲',
+  EU: '欧洲',
+  NA: '北美洲',
+  OC: '大洋洲',
+  SA: '南美洲',
+}
+
+/** 同一 IP 的地理信息缓存 10 分钟；/v2/ip 不带参数时 URL 不固定，靠这里兜住重复查询 */
+const GEO_TTL_MS = 10 * 60 * 1000
+const geoCache = new Map<string, { info: IpInfo; at: number }>()
+
+/** 公网 IP 60 秒内复用，避免每个请求都打三个探测服务 */
+let publicIPCache = { ip: '', at: 0 }
+
 class ServiceIP {
   getClientIP(requestHeaders: Headers): string {
     const headerFields = ['x-forwarded-for', 'x-real-ip', 'x-client-ip', 'x-real-client-ip']
@@ -46,22 +64,26 @@ class ServiceIP {
   // 获取公网 IP
   private async getPublicIP(): Promise<string> {
     try {
-      // 使用多个备用服务，提高可靠性
+      if (publicIPCache.ip && Date.now() - publicIPCache.at < 60_000) return publicIPCache.ip
+
+      // 三个服务并发，谁先返回有效 IP 用谁，避免串行超时叠加成 3 秒
       const services = ['https://api.ipify.org?format=text', 'https://ifconfig.me/ip', 'https://icanhazip.com']
 
-      for (const service of services) {
-        try {
-          const response = await fetch(service, { signal: AbortSignal.timeout(1000) })
-          if (response.ok) {
-            const ip = (await response.text()).trim()
-            if (ip && !this.isLocalIP(ip)) return ip
-          }
-        } catch {
-          continue
-        }
-      }
+      const tasks = services.map(async (service) => {
+        const response = await fetch(service, { signal: AbortSignal.timeout(1500) })
+        if (!response.ok) throw new Error('bad status')
+        const ip = (await response.text()).trim()
+        if (!ip || this.isLocalIP(ip)) throw new Error('bad ip')
+        return ip
+      })
 
-      return '' // 所有服务都失败时返回空字符串
+      try {
+        const ip = await Promise.any(tasks)
+        publicIPCache = { ip, at: Date.now() }
+        return ip
+      } catch {
+        return '' // 所有服务都失败时返回空字符串
+      }
     } catch {
       return ''
     }
@@ -107,11 +129,18 @@ class ServiceIP {
   async fetchIpInfo(ip: string): Promise<IpInfo> {
     // https://qifu-api.baidubce.com/ip/geo/v1/district?ip=
     // 上述接口已失效，使用 ip.sb 接口简单 fallback 对齐，防止接口异常
-    const data = await (await fetch('https://api.ip.sb/geoip')).json().catch(() => {})
+    const cached = geoCache.get(ip)
+    if (cached && Date.now() - cached.at < GEO_TTL_MS) return cached.info
 
-    return {
+    const data = await (
+      await fetch('https://api.ip.sb/geoip/' + encodeURIComponent(ip), { signal: AbortSignal.timeout(4000) })
+    )
+      .json()
+      .catch(() => {})
+
+    const info: IpInfo = {
       ip,
-      continent: data?.continent_code || '',
+      continent: CONTINENT_NAMES[String(data?.continent_code || '').toUpperCase()] || '',
       country: data?.country || '',
       zipcode: '',
       timezone: data?.timezone || '',
@@ -125,10 +154,15 @@ class ServiceIP {
       lat: data?.latitude || '',
       lng: data?.longitude || '',
       radius: '',
-      prov: '',
-      city: '',
+      prov: data?.region || '',
+      city: data?.city || '',
       district: '',
     }
+
+    // 只有拿到真实数据才缓存，上游失败时下次请求还能重试
+    if (data) geoCache.set(ip, { info, at: Date.now() })
+
+    return info
   }
 }
 

@@ -318,7 +318,7 @@ function staticSections(): string {
     '<tr><td class="mono">500</td><td>服务端或上游解析异常</td><td>稍后重试；持续失败请反馈</td></tr>',
     '<tr><td class="mono">502</td><td>上游数据源不可用（已降级）</td><td>原因见 <code>message</code>，上游恢复后自动恢复</td></tr>',
     '</tbody></table></div>',
-    '<h5>缓存与频率</h5><p class="gdesc">服务端使用内存缓存降低上游压力（不同接口 TTL 不同，见各接口说明），进程重启或冷启动后缓存失效。无固定 QPS 限制，但请勿高频轮询；建议客户端对结果做 1–5 分钟缓存。</p>',
+    '<h5>缓存与频率</h5><p class="gdesc">响应带 <code>Cache-Control: public, max-age=0, s-maxage=…</code> 与 <code>ETag</code>：CDN 按接口 TTL 缓存（热榜 2 分钟、新闻 10–30 分钟、静态工具 1 天），带 <code>If-None-Match</code> 命中返回 304。服务端进程内还有一层内存缓存，冷启动后失效。无固定 QPS 限制，但请勿高频轮询，建议客户端复用 CDN 与本地缓存。</p>',
     '<h5>请求来源 IP</h5><p class="gdesc"><code>/v2/ip</code> 不传 <code>ip</code> 参数时，会解析 <code>X-Forwarded-For</code> / <code>X-Real-IP</code>，在 Vercel 等反向代理后同样可用。</p>',
     '</section>',
 

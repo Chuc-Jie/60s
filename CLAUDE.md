@@ -54,8 +54,10 @@ All entries import the single Hono instance from `src/app.ts`; nothing else is p
 
 ### Core structure
 - **`src/app.ts`** — `new Hono<Env>({ strict: true })`, middleware chain, site-level routes (`/`, `/health`, `/docs`, `/endpoints`, `/favicon.ico`), `app.notFound()`, `app.onError()`.
-  Middleware order matters: `encoding()` first (every handler reads `c.get('encoding')`), then `logger()` when `DEBUG`, then `cors()`.
-- **`src/routes.ts`** — the 78 API routes as a flat table; each entry is `{ path, factory: () => (c: Context<Env>) => Response | Promise<Response> }` registered with `app.all(route.path, route.factory())`. `ENDPOINTS` is derived from the same table for `/` and `/endpoints`.
+  Middleware order matters: `encoding()` first (every handler reads `c.get('encoding')`), then `logger()` when `DEBUG`, then `cors()`, then `responseCache()`（站内内存缓存 + CDN 头，命中直接短路，不进入业务 handler）。
+- **`src/routes.ts`** — the 78 API routes as a flat table; each entry is `{ path, factory: () => Handler | Promise<Handler> }`, and the factory **dynamically imports** its module so heavy deps (cheerio, fontkit) stay out of the cold start. `registerRoutes()` awaits the factory, then calls the handler. `ENDPOINTS` is derived from the same table for `/` and `/endpoints`.
+- **`src/middlewares/cache.ts`** — GET response cache: in-memory LRU (400 entries / 64MB) + single-flight + `Cache-Control: s-maxage` + ETag/304 + pre-gzip. Per-route TTLs live in `policyFor()`; random / client-IP-dependent / login-dependent endpoints are excluded. `DISABLE_HTTP_CACHE=1` turns it off.
+- **`src/fetch.ts`** — wraps `globalThis.fetch` with a default 10s `AbortSignal.timeout` (`FETCH_TIMEOUT_MS`) when the caller passes no signal.
 - **`src/modules/`** — one module per API family (`*.module.ts`), 51 files.
 - **`src/middlewares/encoding.ts`** — reads the `encoding` query parameter (name configurable via `ENCODING_PARAM_NAME`) into `c.set('encoding', ...)`.
 - **`src/common.ts`** — shared utilities plus the Hono response helpers listed below.

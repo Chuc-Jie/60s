@@ -45,9 +45,11 @@
 
 | 文件 | 职责 |
 |---|---|
-| `src/app.ts` | `new Hono<Env>({ strict: true })`；中间件顺序 `encoding → logger(DEBUG) → cors`；站点路由 `/`、`/health`、`/docs`、`/endpoints`、`/favicon.ico`；`app.notFound()`（404 原文案）；`app.onError()`（500 原文案） |
-| `src/routes.ts` | 78 条路由表 `{ path, factory }`，`app.all(path, factory())`；`ENDPOINTS` 由同一张表派生 |
+| `src/app.ts` | `new Hono<Env>({ strict: true })`；中间件顺序 `encoding → logger(DEBUG) → cors → cache`；站点路由 `/`、`/health`、`/docs`、`/endpoints`、`/favicon.ico`；`app.notFound()`（404 原文案）；`app.onError()`（500 原文案） |
+| `src/routes.ts` | 78 条路由表 `{ path, factory }`；factory 内动态 import 模块（重依赖不进冷启动），`app.all` 回调里 await 后调 handler；`ENDPOINTS` 由同一张表派生 |
 | `src/middlewares/encoding.ts` | 读 `encoding` query（名字由 `ENCODING_PARAM_NAME` 配置）写入 `c.set('encoding', ...)` |
+| `src/middlewares/cache.ts` | GET 响应缓存：内存 LRU + single-flight + CDN `s-maxage` + ETag/304 + 预 gzip；策略集中在 `policyFor()` |
+| `src/fetch.ts` | 全局 `fetch` 包装：默认 10 秒超时（`FETCH_TIMEOUT_MS` 可调），显式传 `signal` 的调用不受影响 |
 | `src/types.ts` | `Env = { Variables: { encoding?: string } }`，所有 handler 类型为 `Context<Env>` |
 | `src/common.ts` | `Common.*` 工具 + 7 个 Hono 响应助手：`json` / `text` / `markdown` / `argsRequired` / `upstreamUnavailable` / `clientIP` / `param` |
 | `src/config.ts` | `HOST` / `PORT` / `DEBUG` / `OVERSEAS_FIRST` / `ENCODING_PARAM_NAME` |
@@ -68,7 +70,43 @@
 
 ---
 
-## 三、部署
+## 三、性能与缓存
+
+2026-12 的一轮优化，目标是不买服务器、纯软件层把延迟与抗突发能力拉满。实测环境：本机 Node 24，`PORT=4400`。
+
+### 三层结构
+
+| 层 | 作用 | 失效方式 |
+|---|---|---|
+| Vercel CDN | 按 `Cache-Control: s-maxage` 缓存，命中时请求根本不进函数 | 过期后回源 |
+| 进程内存 | `src/middlewares/cache.ts` 的 `store` | 冷启动 / 实例回收 |
+| 模块级缓存 | 少数上游很慢的模块自己做（如 `gold-price`、`ip` 的公网 IP 60s、地理信息 10min） | 进程回收 |
+
+### 关键改动
+
+- 缓存中间件只缓存 200 且内容类型为 `application/json|xml`、`text/*`、`image/gif|png` 的 GET；502/4xx 一律 `no-store`，上游恢复后立即自愈。
+- 同一 URL 的并发请求只放一个到上游（single-flight），其余等结果——30 并发打同一个热榜接口不会产生 30 次上游请求。
+- 响应带 ETag，客户端 `If-None-Match` 命中直接返回 304。
+- 大于 1KB 的响应在写入缓存时预 gzip，之后命中的请求直接返回压缩体（`CompressionStream`，无第三方依赖）。
+- 78 条路由全部改成动态 `import()`，`cheerio`（282ms）、`fontkit`（96ms）等只在真正调用对应接口时才加载。
+- `/docs` 的 35 万字符 HTML 首次访问才渲染，之后进程内复用；`/` 的 JSON 在启动时 stringify 一次。
+- 全局 `fetch` 默认 10 秒超时，避免上游挂死把整个函数实例拖到 `maxDuration`。
+
+### 本机实测
+
+| 指标 | 优化前 | 优化后 |
+|---|---|---|
+| 冷启动（`import('./src/app.ts')`） | 608ms | 133ms |
+| `/v2/weibo` 命中缓存 | 262ms（每次回源） | 0.8–8ms |
+| `/docs` 命中缓存 | 53ms（每次渲染） | 5–9ms，304 时 0 字节 |
+| 30 并发 `/v2/weibo` | wall 452ms，30 次上游 | wall 17ms，1 次上游 |
+| 30 并发 `/v2/ncm-rank/3778678` | 无合并 | wall 48ms |
+
+上线到 Vercel 后，绝大多数用户命中的是 CDN，函数调用与上游请求都趋近于零。
+
+---
+
+## 四、部署
 
 ### Vercel（主）
 
@@ -107,7 +145,7 @@ pnpm run cf:dev   # Cloudflare Workers
 
 ---
 
-## 四、Local development
+## 五、Local development
 
 ```bash
 pnpm install
@@ -121,7 +159,7 @@ pnpm run smoke        # 端到端冒烟，输出 "TOTAL n OK n DEGRADED n BAD n"
 
 ---
 
-## 五、踩过的坑
+## 六、踩过的坑
 
 | 坑 | 现象 | 解决 |
 |---|---|---|
@@ -135,7 +173,7 @@ pnpm run smoke        # 端到端冒烟，输出 "TOTAL n OK n DEGRADED n BAD n"
 
 ---
 
-## 六、参考
+## 七、参考
 
 - 实施记录（分阶段、含每步验收）：[`hono-migration-plan.md`](./hono-migration-plan.md)
 - 框架调研（Oak→Hono 对照、官方文档来源）：[`hono-research.md`](./hono-research.md)
