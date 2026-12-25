@@ -1,5 +1,4 @@
 import { z } from '@hono/zod-openapi'
-import { load } from 'cheerio'
 import { HTTPException } from 'hono/http-exception'
 
 import { withCache } from '../lib/cache.ts'
@@ -113,6 +112,7 @@ async function fetchGoldPrice() {
         ?.trim()
         .replace(/['"]/g, '') ?? 'utf-8'
     const html = new TextDecoder(charset).decode(await response.arrayBuffer())
+    const { load } = await import('cheerio')
     const $ = load(html)
     const cleanText = (text: string) => text.replace(/\s+/g, ' ').trim().replace(' 元/克', '元/克')
 

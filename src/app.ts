@@ -16,6 +16,8 @@ export function createApp() {
     return mediaType === 'text/html' ? c.html(renderApiInfoHtml(info, new URL(c.req.url).origin)) : c.json(info)
   })
   app.get('/health', (c) => c.text('ok'))
+  // 旧版 fork 的自定义文档页面已由官方 /v3/docs 取代，保留旧链接跳转。
+  app.get('/docs', (c) => c.redirect('/v3/docs', 302))
   app.get('/favicon.ico', (c) => c.redirect('https://image.viki.moe/share/60s.png'))
   app.get('/skill.md', (c) => c.body(skillMd.content, 200, { 'Content-Type': 'text/markdown; charset=utf-8' }))
 

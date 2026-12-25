@@ -1,5 +1,4 @@
 import { z } from '@hono/zod-openapi'
-import { load } from 'cheerio'
 
 import { withCache } from '../lib/cache.ts'
 import { fetchText } from '../lib/fetch.ts'
@@ -16,6 +15,7 @@ export const ITRankItemSchema = z.object({
 
 async function fetchITRanks() {
   const html = await fetchText('https://www.ithome.com/')
+  const { load } = await import('cheerio')
   const $ = load(html)
   const wrap = $('#rank')
 

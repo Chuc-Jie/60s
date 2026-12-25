@@ -1,5 +1,4 @@
 import { z } from '@hono/zod-openapi'
-import { load } from 'cheerio'
 
 import { withCache } from '../lib/cache.ts'
 import { fetchText } from '../lib/fetch.ts'
@@ -36,6 +35,7 @@ function normalizeDateText(dateText: string, requestDate: string): string {
 
 async function fetchAINews(requestDate: string, all: boolean) {
   const html = await fetchText('https://ai-bot.cn/daily-ai-news/')
+  const { load } = await import('cheerio')
   const $ = load(html)
   const rawNews: Array<{ title: string; description: string; url: string; source: string; date: string }> = []
 

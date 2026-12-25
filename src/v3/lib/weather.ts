@@ -2,6 +2,7 @@ import { z } from '@hono/zod-openapi'
 import { HTTPException } from 'hono/http-exception'
 
 import { withCache } from './cache.ts'
+import { resolvePlace } from './city-data.ts'
 import { fetchJson } from './fetch.ts'
 import { DATETIME_FORMAT, dayjs, TZ_SHANGHAI } from './time.ts'
 
@@ -70,6 +71,10 @@ async function searchCity(location: string, city: string, province: string): Pro
 }
 
 export async function getCityInfo(location: string, city: string, province: string) {
+  // 腾讯城市搜索接口收录不全（广州、汕头、深圳等会查不到），先查内置行政区划名录，查不到再回退在线搜索
+  const place = resolvePlace(location, province, city)
+  if (place) return place
+
   return withCache(`weather:city:${location}:${city}:${province}`, 24 * 60 * 60 * 1000, () =>
     searchCity(location, city, province),
   )

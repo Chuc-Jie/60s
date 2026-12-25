@@ -1,5 +1,4 @@
 import { z } from '@hono/zod-openapi'
-import { load } from 'cheerio'
 
 import { withCache } from '../lib/cache.ts'
 import { fetchText } from '../lib/fetch.ts'
@@ -17,6 +16,7 @@ export const ITNewsItemSchema = z.object({
 
 async function fetchITNews() {
   const xml = await fetchText('https://www.ithome.com/rss/')
+  const { load } = await import('cheerio')
   const $ = load(xml, { xmlMode: true })
   const items: Array<z.infer<typeof ITNewsItemSchema>> = []
 

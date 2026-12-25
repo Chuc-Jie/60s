@@ -8,6 +8,7 @@ import { OpenAPIHono, z } from '@hono/zod-openapi'
 import { registerRoutes } from './register-routes.ts'
 import { requestId } from './middlewares/request-id.ts'
 import { timing } from './middlewares/timing.ts'
+import { responseCache } from '../middlewares/response-cache.ts'
 
 import type { V3Env } from './env.ts'
 
@@ -58,6 +59,7 @@ export function createV3App() {
   app.use('*', requestId)
   app.use('*', timing)
   app.use('*', cors({ origin: '*', allowMethods: ['*'], allowHeaders: ['*'], exposeHeaders: ['*'] }))
+  app.use('*', responseCache())
 
   registerRoutes(app)
 

@@ -5,7 +5,7 @@
 
 [![GitHub](https://img.shields.io/github/v/release/vikiboss/60s?label=GitHub)](https://github.com/vikiboss/60s) [![Docker](https://img.shields.io/docker/v/vikiboss/60s?style=flat&label=Docker)](https://hub.docker.com/r/vikiboss/60s) ![Node.js](https://img.shields.io/badge/Node.js-6DA55F?logo=node.js&logoColor=white) [![群](https://img.shields.io/badge/%E4%BC%81%E9%B9%85%E7%BE%A4-595941841-ff69b4)](https://qm.qq.com/q/RpJXzgfAMG)
 
-一系列高质量、开源、可靠的开放 API，帮你快速获取每日资讯、热搜榜单、生活服务和实用工具数据。项目基于 [Hono v5](https://hono.dev/) 构建，支持 Node.js、Docker 和 Cloudflare Workers 部署。
+一系列高质量、开源、可靠的开放 API，帮你快速获取每日资讯、热搜榜单、生活服务和实用工具数据。项目基于 [Hono v5](https://hono.dev/) 构建，支持 Node.js、Docker、Cloudflare Workers、Vercel、Bun 和 Deno 部署。
 
 `/v3` 是当前维护的 API；`/v2` 已停止维护，将于 2027-07-01 停止服务，请尽快迁移至 `/v3`（迁移指南见 `/skill.md`）。
 
@@ -75,6 +75,14 @@ docker run -d \
 pnpm install
 pnpm run cf:deploy
 ```
+
+### 本 fork 的自托管增强
+
+- **HTTP 响应缓存**：`/v3` 与 `/v2` 的确定性 GET 响应会进入进程内 LRU 缓存（单飞回源、TTL、容量上限），并附带 `ETag` / `304`、`s-maxage` 与预压缩 gzip；`forceUpdate=1` 可绕过缓存。设置 `DISABLE_HTTP_CACHE=1` 可整体关闭缓存。缓存仅驻留于当前进程，多实例之间不共享。
+- **按需加载**：cheerio 与旧版 v2 路由按需导入，降低冷启动成本。
+- **天气城市数据**：优先使用内置城市代码表，在线地名搜索仅作兜底。
+- **更多运行入口**：`pnpm run bun`、`pnpm run deno` 分别使用 Bun 与 Deno 启动；Vercel 使用仓库内的 `vercel.json` 和 `api/index.ts` 部署。
+- **旧文档链接**：`/docs` 重定向到官方调试面板 `/v3/docs`。
 
 ## 📚 文档与入口
 

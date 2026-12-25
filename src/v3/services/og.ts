@@ -1,5 +1,4 @@
 import { z } from '@hono/zod-openapi'
-import { load } from 'cheerio'
 import { HTTPException } from 'hono/http-exception'
 
 import { withCache } from '../lib/cache.ts'
@@ -242,7 +241,8 @@ function resolveCover(rawImage: string, baseUrl: string): string {
   }
 }
 
-export function parseOgHtml(html: string, baseUrl: string): OgInfo {
+export async function parseOgHtml(html: string, baseUrl: string): Promise<OgInfo> {
+  const { load } = await import('cheerio')
   const $ = load(html)
   const meta = new Map<string, string>()
 

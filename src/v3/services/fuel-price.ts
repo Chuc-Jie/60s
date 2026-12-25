@@ -1,5 +1,4 @@
 import { z } from '@hono/zod-openapi'
-import { load } from 'cheerio'
 import { HTTPException } from 'hono/http-exception'
 
 import fuelRegions from '../data/fuel-regions.json' with { type: 'json' }
@@ -42,6 +41,7 @@ const sortedFuelRegions = fuelRegions.toSorted((a, b) => a.region.length - b.reg
 async function fetchFuelPrice(target: (typeof sortedFuelRegions)[number]) {
   const url = `http://www.qiyoujiage.com${target.url}`
   const html = await fetchText(url)
+  const { load } = await import('cheerio')
   const $ = load(html)
   const items: Array<{ name: string; price: number; priceText: string }> = []
 

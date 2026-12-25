@@ -44,8 +44,8 @@ afterEach(() => {
 })
 
 describe('parseOgHtml', () => {
-  it('prefers og fields over document order and decodes entities', () => {
-    const info = parseOgHtml(
+  it('prefers og fields over document order and decodes entities', async () => {
+    const info = await parseOgHtml(
       `
         <meta name="description" content="普通描述">
         <meta property="og:description" content="A &amp; B">
@@ -64,8 +64,8 @@ describe('parseOgHtml', () => {
     })
   })
 
-  it('falls back across twitter, title, description and image links', () => {
-    const info = parseOgHtml(
+  it('falls back across twitter, title, description and image links', async () => {
+    const info = await parseOgHtml(
       `
         <meta name="twitter:title" content="Twitter 标题">
         <meta name="description" content="普通描述">
@@ -82,8 +82,8 @@ describe('parseOgHtml', () => {
     })
   })
 
-  it('normalizes whitespace, skips empty content and uses title fallback', () => {
-    const info = parseOgHtml(
+  it('normalizes whitespace, skips empty content and uses title fallback', async () => {
+    const info = await parseOgHtml(
       `
         <title>  Hello\n   World  </title>
         <meta property="og:title" content="  ">
@@ -101,8 +101,8 @@ describe('parseOgHtml', () => {
     })
   })
 
-  it('skips invalid cover values and falls back to later candidates', () => {
-    const withFallback = parseOgHtml(
+  it('skips invalid cover values and falls back to later candidates', async () => {
+    const withFallback = await parseOgHtml(
       `
         <meta property="og:image" content="data:image/png;base64,abc">
         <meta name="twitter:image" content="https://cdn.example.com/cover.png">
@@ -111,7 +111,7 @@ describe('parseOgHtml', () => {
     )
     expect(withFallback.cover).toBe('https://cdn.example.com/cover.png')
 
-    const withoutFallback = parseOgHtml(
+    const withoutFallback = await parseOgHtml(
       `
         <meta property="og:title" content="标题">
         <meta property="og:image" content="javascript:alert(1)">

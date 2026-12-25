@@ -8,6 +8,7 @@ import { cors } from './middlewares/cors.ts'
 import { deprecation } from './middlewares/deprecation.ts'
 import { requestLog } from './middlewares/request-log.ts'
 import { encoding } from './middlewares/encoding.ts'
+import { responseCache } from '../middlewares/response-cache.ts'
 import { notFoundResponse } from './middlewares/not-found.ts'
 import { createV2Router, v2Routes } from './routes.ts'
 
@@ -20,6 +21,7 @@ export function createV2App(): Hono<AppEnv> {
   app.use(blacklist())
   app.use(cors())
   app.use(encoding())
+  app.use(responseCache())
 
   const versionInfo = buildVersionInfo(
     'v2',

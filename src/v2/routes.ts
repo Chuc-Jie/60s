@@ -5,160 +5,375 @@ import type { ApiHandler } from './core/context.ts'
 import type { AppEnv } from './core/env.ts'
 import { optionsResponse } from './middlewares/not-found.ts'
 
-import { service60s } from './modules/60s.module.ts'
-import { service60sRss } from './modules/60s-rss.module.ts'
-import { serviceAINews } from './modules/ai-news.module.ts'
-import { serviceAnswer } from './modules/answer/answer.module.ts'
-import { serviceAwesomeJs } from './modules/awesome-js/awesome-js.module.ts'
-import { serviceBaike } from './modules/baike.module.ts'
-import { serviceBili } from './modules/bili.module.ts'
-import { serviceBing } from './modules/bing.module.ts'
-import { serviceChangYa } from './modules/changya.module.ts'
-import { serviceChemical } from './modules/chemical.module.ts'
-import { serviceDouyin } from './modules/douyin.module.ts'
-import { serviceDuanzi } from './modules/duanzi/duanzi.module.ts'
-import { serviceEpic } from './modules/epic.module.ts'
-import { serviceExRate } from './modules/exchange-rate.module.ts'
-import { serviceFabing } from './modules/fabing/fabing.module.ts'
-import { serviceFanyi } from './modules/fanyi/fanyi.module.ts'
-import { serviceHash } from './modules/hash.module.ts'
-import { serviceHitokoto } from './modules/hitokoto/hitokoto.module.ts'
-import { serviceIP } from './modules/ip.module.ts'
-import { serviceKfc } from './modules/kfc.module.ts'
-import { serviceLuck } from './modules/luck/luck.module.ts'
-import { serviceLunar } from './modules/lunar/lunar.module.ts'
-import { serviceMaoyan } from './modules/maoyan/maoyan.module.ts'
-import { serviceNcm } from './modules/ncm.module.ts'
-import { serviceOG } from './modules/og.module.ts'
-import { serviceQQ } from './modules/qq.module.ts'
-import { serviceQRCode } from './modules/qrcode/qrcode.module.ts'
-import { serviceTodayInHistory } from './modules/today-in-history.module.ts'
-import { serviceToutiao } from './modules/toutiao.module.ts'
-import { serviceWeather } from './modules/weather.module.ts'
-import { serviceWeibo } from './modules/weibo.module.ts'
-import { serviceZhihu } from './modules/zhihu.module.ts'
-import { serviceDadJoke } from './modules/dad-joke/dad-joke.module.ts'
-import { serviceHackerNews } from './modules/hacker-news.module.ts'
-import { serviceRednote } from './modules/rednote.module.ts'
-import { serviceBaidu } from './modules/baidu.module.ts'
-import { serviceDongchedi } from './modules/dongchedi.module.ts'
-import { serviceHealth } from './modules/health.module.ts'
-import { servicePassword } from './modules/password/password.module.ts'
-import { serviceColor } from './modules/color.module.ts'
-import { serviceKuan } from './modules/kuan.module.ts'
-import { serviceLyric } from './modules/lyric.module.ts'
-import { serviceMoyu } from './modules/moyu.module.ts'
-import { serviceFuelPrice } from './modules/fuel-price/fuel-price.module.ts'
-import { GoldPriceService } from './modules/gold-price.module.ts'
-import { serviceQuark } from './modules/quark.module.ts'
-import { serviceWhois } from './modules/whois.module.ts'
-import { olympicsService } from './modules/olympics/olympics.module.ts'
-import { serviceDoubanWeekly } from './modules/douban-weekly.module.ts'
-import { serviceITNews } from './modules/it-news.module.ts'
-
-const serviceGoldPrice = new GoldPriceService()
-
 type Method = 'get' | 'all'
 
 export interface V2Route {
   method: Method
   path: string
-  handler: ApiHandler
+  /** 懒加载：首次请求才 import 模块并创建 handler，ESM 缓存保证模块只求值一次 */
+  load: () => ApiHandler | Promise<ApiHandler>
 }
 
-// === 以下为已发布的正式接口（顺序即 / 和 /endpoints 返回的顺序） ===
+/** gold-price 的 service 是 class，需要按需 new 一次并复用 */
+let goldPriceHandler: ApiHandler | null = null
+async function goldPrice(): Promise<ApiHandler> {
+  if (!goldPriceHandler) {
+    const { GoldPriceService } = await import('./modules/gold-price.module.ts')
+    goldPriceHandler = new GoldPriceService().handle()
+  }
+  return goldPriceHandler
+}
+
+// === 以下为已发布的正式接口（顺序即 / 和 /v2 返回的顺序） ===
+// 所有模块均改为动态 import：冷启动不再加载 cheerio / fontkit 等重依赖。
 export const v2Routes: V2Route[] = [
-  { method: 'get', path: '/60s', handler: service60s.handle() },
-  { method: 'get', path: '/60s/rss', handler: service60sRss.handle() },
-  { method: 'get', path: '/answer', handler: serviceAnswer.handle() },
-  { method: 'get', path: '/baike', handler: serviceBaike.handle() },
-  { method: 'get', path: '/bili', handler: serviceBili.handle() },
-  { method: 'get', path: '/bing', handler: serviceBing.handle() },
-  { method: 'get', path: '/changya', handler: serviceChangYa.handle() },
-  { method: 'get', path: '/chemical', handler: serviceChemical.handle() },
-  { method: 'get', path: '/douyin', handler: serviceDouyin.handle() },
-  { method: 'get', path: '/duanzi', handler: serviceDuanzi.handle() },
-  { method: 'get', path: '/epic', handler: serviceEpic.handle() },
-  { method: 'get', path: '/exchange-rate', handler: serviceExRate.handle() },
-  { method: 'get', path: '/fabing', handler: serviceFabing.handle() },
-  { method: 'get', path: '/hitokoto', handler: serviceHitokoto.handle() },
-  { method: 'get', path: '/ip', handler: serviceIP.handle() },
-  { method: 'get', path: '/kfc', handler: serviceKfc.handle() },
-  { method: 'get', path: '/luck', handler: serviceLuck.handle() },
-  { method: 'get', path: '/today-in-history', handler: serviceTodayInHistory.handle() },
-  { method: 'get', path: '/toutiao', handler: serviceToutiao.handle() },
-  { method: 'get', path: '/weibo', handler: serviceWeibo.handle() },
-  { method: 'get', path: '/zhihu', handler: serviceZhihu.handle() },
-  { method: 'get', path: '/lunar', handler: serviceLunar.handle() },
-  { method: 'get', path: '/ai-news', handler: serviceAINews.handle() },
-  { method: 'get', path: '/it-news', handler: serviceITNews.handle() },
-  { method: 'get', path: '/it-news/rank', handler: serviceITNews.handleRank() },
-  { method: 'get', path: '/awesome-js', handler: serviceAwesomeJs.handle() },
-  { method: 'get', path: '/qrcode', handler: serviceQRCode.handle() },
-  { method: 'get', path: '/dad-joke', handler: serviceDadJoke.handle() },
-  { method: 'get', path: '/rednote', handler: serviceRednote.handle() },
-  { method: 'get', path: '/dongchedi', handler: serviceDongchedi.handle() },
-  { method: 'get', path: '/moyu', handler: serviceMoyu.handle() },
-  { method: 'get', path: '/quark', handler: serviceQuark.handle() },
-  { method: 'get', path: '/whois', handler: serviceWhois.handle() },
+  { method: 'get', path: '/60s', load: async () => (await import('./modules/60s.module.ts')).service60s.handle() },
+  {
+    method: 'get',
+    path: '/60s/rss',
+    load: async () => (await import('./modules/60s-rss.module.ts')).service60sRss.handle(),
+  },
+  {
+    method: 'get',
+    path: '/answer',
+    load: async () => (await import('./modules/answer/answer.module.ts')).serviceAnswer.handle(),
+  },
+  {
+    method: 'get',
+    path: '/baike',
+    load: async () => (await import('./modules/baike.module.ts')).serviceBaike.handle(),
+  },
+  { method: 'get', path: '/bili', load: async () => (await import('./modules/bili.module.ts')).serviceBili.handle() },
+  { method: 'get', path: '/bing', load: async () => (await import('./modules/bing.module.ts')).serviceBing.handle() },
+  {
+    method: 'get',
+    path: '/changya',
+    load: async () => (await import('./modules/changya.module.ts')).serviceChangYa.handle(),
+  },
+  {
+    method: 'get',
+    path: '/chemical',
+    load: async () => (await import('./modules/chemical.module.ts')).serviceChemical.handle(),
+  },
+  {
+    method: 'get',
+    path: '/douyin',
+    load: async () => (await import('./modules/douyin.module.ts')).serviceDouyin.handle(),
+  },
+  {
+    method: 'get',
+    path: '/duanzi',
+    load: async () => (await import('./modules/duanzi/duanzi.module.ts')).serviceDuanzi.handle(),
+  },
+  { method: 'get', path: '/epic', load: async () => (await import('./modules/epic.module.ts')).serviceEpic.handle() },
+  {
+    method: 'get',
+    path: '/exchange-rate',
+    load: async () => (await import('./modules/exchange-rate.module.ts')).serviceExRate.handle(),
+  },
+  {
+    method: 'get',
+    path: '/fabing',
+    load: async () => (await import('./modules/fabing/fabing.module.ts')).serviceFabing.handle(),
+  },
+  {
+    method: 'get',
+    path: '/hitokoto',
+    load: async () => (await import('./modules/hitokoto/hitokoto.module.ts')).serviceHitokoto.handle(),
+  },
+  { method: 'get', path: '/ip', load: async () => (await import('./modules/ip.module.ts')).serviceIP.handle() },
+  { method: 'get', path: '/kfc', load: async () => (await import('./modules/kfc.module.ts')).serviceKfc.handle() },
+  {
+    method: 'get',
+    path: '/luck',
+    load: async () => (await import('./modules/luck/luck.module.ts')).serviceLuck.handle(),
+  },
+  {
+    method: 'get',
+    path: '/today-in-history',
+    load: async () => (await import('./modules/today-in-history.module.ts')).serviceTodayInHistory.handle(),
+  },
+  {
+    method: 'get',
+    path: '/toutiao',
+    load: async () => (await import('./modules/toutiao.module.ts')).serviceToutiao.handle(),
+  },
+  {
+    method: 'get',
+    path: '/weibo',
+    load: async () => (await import('./modules/weibo.module.ts')).serviceWeibo.handle(),
+  },
+  {
+    method: 'get',
+    path: '/zhihu',
+    load: async () => (await import('./modules/zhihu.module.ts')).serviceZhihu.handle(),
+  },
+  {
+    method: 'get',
+    path: '/lunar',
+    load: async () => (await import('./modules/lunar/lunar.module.ts')).serviceLunar.handle(),
+  },
+  {
+    method: 'get',
+    path: '/ai-news',
+    load: async () => (await import('./modules/ai-news.module.ts')).serviceAINews.handle(),
+  },
+  {
+    method: 'get',
+    path: '/it-news',
+    load: async () => (await import('./modules/it-news.module.ts')).serviceITNews.handle(),
+  },
+  {
+    method: 'get',
+    path: '/it-news/rank',
+    load: async () => (await import('./modules/it-news.module.ts')).serviceITNews.handleRank(),
+  },
+  {
+    method: 'get',
+    path: '/awesome-js',
+    load: async () => (await import('./modules/awesome-js/awesome-js.module.ts')).serviceAwesomeJs.handle(),
+  },
+  {
+    method: 'get',
+    path: '/qrcode',
+    load: async () => (await import('./modules/qrcode/qrcode.module.ts')).serviceQRCode.handle(),
+  },
+  {
+    method: 'get',
+    path: '/dad-joke',
+    load: async () => (await import('./modules/dad-joke/dad-joke.module.ts')).serviceDadJoke.handle(),
+  },
+  {
+    method: 'get',
+    path: '/rednote',
+    load: async () => (await import('./modules/rednote.module.ts')).serviceRednote.handle(),
+  },
+  {
+    method: 'get',
+    path: '/dongchedi',
+    load: async () => (await import('./modules/dongchedi.module.ts')).serviceDongchedi.handle(),
+  },
+  { method: 'get', path: '/moyu', load: async () => (await import('./modules/moyu.module.ts')).serviceMoyu.handle() },
+  {
+    method: 'get',
+    path: '/quark',
+    load: async () => (await import('./modules/quark.module.ts')).serviceQuark.handle(),
+  },
+  {
+    method: 'get',
+    path: '/whois',
+    load: async () => (await import('./modules/whois.module.ts')).serviceWhois.handle(),
+  },
 
-  { method: 'get', path: '/health', handler: serviceHealth.handle() },
-  { method: 'get', path: '/password', handler: servicePassword.handle() },
-  { method: 'get', path: '/password/check', handler: servicePassword.handleCheck() },
+  {
+    method: 'get',
+    path: '/health',
+    load: async () => (await import('./modules/health.module.ts')).serviceHealth.handle(),
+  },
+  {
+    method: 'get',
+    path: '/password',
+    load: async () => (await import('./modules/password/password.module.ts')).servicePassword.handle(),
+  },
+  {
+    method: 'get',
+    path: '/password/check',
+    load: async () => (await import('./modules/password/password.module.ts')).servicePassword.handleCheck(),
+  },
 
-  { method: 'get', path: '/maoyan/all/movie', handler: serviceMaoyan.handleAllMovie() },
-  { method: 'get', path: '/maoyan/realtime/movie', handler: serviceMaoyan.handleRealtime('movie') },
-  { method: 'get', path: '/maoyan/realtime/tv', handler: serviceMaoyan.handleRealtime('tv') },
-  { method: 'get', path: '/maoyan/realtime/web', handler: serviceMaoyan.handleRealtime('web') },
+  {
+    method: 'get',
+    path: '/maoyan/all/movie',
+    load: async () => (await import('./modules/maoyan/maoyan.module.ts')).serviceMaoyan.handleAllMovie(),
+  },
+  {
+    method: 'get',
+    path: '/maoyan/realtime/movie',
+    load: async () => (await import('./modules/maoyan/maoyan.module.ts')).serviceMaoyan.handleRealtime('movie'),
+  },
+  {
+    method: 'get',
+    path: '/maoyan/realtime/tv',
+    load: async () => (await import('./modules/maoyan/maoyan.module.ts')).serviceMaoyan.handleRealtime('tv'),
+  },
+  {
+    method: 'get',
+    path: '/maoyan/realtime/web',
+    load: async () => (await import('./modules/maoyan/maoyan.module.ts')).serviceMaoyan.handleRealtime('web'),
+  },
 
-  { method: 'get', path: '/hacker-news/new', handler: serviceHackerNews.handle('top') },
-  { method: 'get', path: '/hacker-news/top', handler: serviceHackerNews.handle('top') },
-  { method: 'get', path: '/hacker-news/best', handler: serviceHackerNews.handle('best') },
+  {
+    method: 'get',
+    path: '/hacker-news/new',
+    load: async () => (await import('./modules/hacker-news.module.ts')).serviceHackerNews.handle('new'),
+  },
+  {
+    method: 'get',
+    path: '/hacker-news/top',
+    load: async () => (await import('./modules/hacker-news.module.ts')).serviceHackerNews.handle('top'),
+  },
+  {
+    method: 'get',
+    path: '/hacker-news/best',
+    load: async () => (await import('./modules/hacker-news.module.ts')).serviceHackerNews.handle('best'),
+  },
 
-  { method: 'get', path: '/baidu/hot', handler: serviceBaidu.handleHotSearch() },
-  { method: 'get', path: '/baidu/teleplay', handler: serviceBaidu.handleTeleplay() },
-  { method: 'get', path: '/baidu/tieba', handler: serviceBaidu.handleTieba() },
+  {
+    method: 'get',
+    path: '/baidu/hot',
+    load: async () => (await import('./modules/baidu.module.ts')).serviceBaidu.handleHotSearch(),
+  },
+  {
+    method: 'get',
+    path: '/baidu/teleplay',
+    load: async () => (await import('./modules/baidu.module.ts')).serviceBaidu.handleTeleplay(),
+  },
+  {
+    method: 'get',
+    path: '/baidu/tieba',
+    load: async () => (await import('./modules/baidu.module.ts')).serviceBaidu.handleTieba(),
+  },
 
-  { method: 'get', path: '/weather/realtime', handler: serviceWeather.handle() },
-  { method: 'get', path: '/weather/forecast', handler: serviceWeather.handleForecast() },
+  {
+    method: 'get',
+    path: '/weather/realtime',
+    load: async () => (await import('./modules/weather.module.ts')).serviceWeather.handle(),
+  },
+  {
+    method: 'get',
+    path: '/weather/forecast',
+    load: async () => (await import('./modules/weather.module.ts')).serviceWeather.handleForecast(),
+  },
 
-  { method: 'get', path: '/ncm-rank/list', handler: serviceNcm.handleRank() },
-  { method: 'get', path: '/ncm-rank/:id', handler: serviceNcm.handleRankDetail() },
+  {
+    method: 'get',
+    path: '/ncm-rank/list',
+    load: async () => (await import('./modules/ncm.module.ts')).serviceNcm.handleRank(),
+  },
+  {
+    method: 'get',
+    path: '/ncm-rank/:id',
+    load: async () => (await import('./modules/ncm.module.ts')).serviceNcm.handleRankDetail(),
+  },
 
-  { method: 'get', path: '/color/random', handler: serviceColor.handle() },
-  { method: 'get', path: '/color/palette', handler: serviceColor.handlePalette() },
+  {
+    method: 'get',
+    path: '/color/random',
+    load: async () => (await import('./modules/color.module.ts')).serviceColor.handle(),
+  },
+  {
+    method: 'get',
+    path: '/color/palette',
+    load: async () => (await import('./modules/color.module.ts')).serviceColor.handlePalette(),
+  },
 
-  { method: 'all', path: '/lyric', handler: serviceLyric.handle() },
-  { method: 'all', path: '/fuel-price', handler: serviceFuelPrice.handle() },
-  { method: 'get', path: '/gold-price', handler: serviceGoldPrice.handle() },
-  { method: 'get', path: '/olympics', handler: olympicsService.handle() },
-  { method: 'get', path: '/olympics/events', handler: olympicsService.handleEventList() },
+  {
+    method: 'all',
+    path: '/lyric',
+    load: async () => (await import('./modules/lyric.module.ts')).serviceLyric.handle(),
+  },
+  {
+    method: 'all',
+    path: '/fuel-price',
+    load: async () => (await import('./modules/fuel-price/fuel-price.module.ts')).serviceFuelPrice.handle(),
+  },
+  { method: 'get', path: '/gold-price', load: goldPrice },
+  {
+    method: 'get',
+    path: '/olympics',
+    load: async () => (await import('./modules/olympics/olympics.module.ts')).olympicsService.handle(),
+  },
+  {
+    method: 'get',
+    path: '/olympics/events',
+    load: async () => (await import('./modules/olympics/olympics.module.ts')).olympicsService.handleEventList(),
+  },
 
-  { method: 'get', path: '/douban/weekly/movie', handler: serviceDoubanWeekly.handle('movie') },
-  { method: 'get', path: '/douban/weekly/tv_chinese', handler: serviceDoubanWeekly.handle('tv_chinese') },
-  { method: 'get', path: '/douban/weekly/tv_global', handler: serviceDoubanWeekly.handle('tv_global') },
-  { method: 'get', path: '/douban/weekly/show_chinese', handler: serviceDoubanWeekly.handle('show_chinese') },
-  { method: 'get', path: '/douban/weekly/show_global', handler: serviceDoubanWeekly.handle('show_global') },
+  {
+    method: 'get',
+    path: '/douban/weekly/movie',
+    load: async () => (await import('./modules/douban-weekly.module.ts')).serviceDoubanWeekly.handle('movie'),
+  },
+  {
+    method: 'get',
+    path: '/douban/weekly/tv_chinese',
+    load: async () => (await import('./modules/douban-weekly.module.ts')).serviceDoubanWeekly.handle('tv_chinese'),
+  },
+  {
+    method: 'get',
+    path: '/douban/weekly/tv_global',
+    load: async () => (await import('./modules/douban-weekly.module.ts')).serviceDoubanWeekly.handle('tv_global'),
+  },
+  {
+    method: 'get',
+    path: '/douban/weekly/show_chinese',
+    load: async () => (await import('./modules/douban-weekly.module.ts')).serviceDoubanWeekly.handle('show_chinese'),
+  },
+  {
+    method: 'get',
+    path: '/douban/weekly/show_global',
+    load: async () => (await import('./modules/douban-weekly.module.ts')).serviceDoubanWeekly.handle('show_global'),
+  },
 
-  // === 以下为支持 body 解析参数的接口 ===
-  { method: 'all', path: '/og', handler: serviceOG.handle() },
-  { method: 'all', path: '/hash', handler: serviceHash.handle() },
+  { method: 'all', path: '/og', load: async () => (await import('./modules/og.module.ts')).serviceOG.handle() },
+  { method: 'all', path: '/hash', load: async () => (await import('./modules/hash.module.ts')).serviceHash.handle() },
+  {
+    method: 'all',
+    path: '/fanyi',
+    load: async () => (await import('./modules/fanyi/fanyi.module.ts')).serviceFanyi.handle(),
+  },
+  {
+    method: 'all',
+    path: '/fanyi/langs',
+    load: async () => (await import('./modules/fanyi/fanyi.module.ts')).serviceFanyi.handleLangs(),
+  },
 
-  { method: 'all', path: '/fanyi', handler: serviceFanyi.handle() },
-  { method: 'all', path: '/fanyi/langs', handler: serviceFanyi.handleLangs() },
+  {
+    method: 'get',
+    path: '/beta/kuan',
+    load: async () => (await import('./modules/kuan.module.ts')).serviceKuan.handle(),
+  },
+  {
+    method: 'get',
+    path: '/beta/qq/profile',
+    load: async () => (await import('./modules/qq.module.ts')).serviceQQ.handle(),
+  },
 
-  // === 以下为测试接口，beta 前缀，接口可能不稳定 ===
-  { method: 'get', path: '/beta/kuan', handler: serviceKuan.handle() },
-  { method: 'get', path: '/beta/qq/profile', handler: serviceQQ.handle() },
-
-  // === 以下接口为兼容保留，未来大版本移除 ===
-  { method: 'get', path: '/exchange_rate', handler: serviceExRate.handle() },
-  { method: 'get', path: '/today_in_history', handler: serviceTodayInHistory.handle() },
-  { method: 'get', path: '/maoyan', handler: serviceMaoyan.handleAllMovie() },
-  { method: 'get', path: '/baidu/realtime', handler: serviceBaidu.handleHotSearch() },
-  { method: 'get', path: '/weather', handler: serviceWeather.handle() },
-  { method: 'get', path: '/ncm-rank', handler: serviceNcm.handleRank() },
-  { method: 'get', path: '/color', handler: serviceColor.handle() },
+  {
+    method: 'get',
+    path: '/exchange_rate',
+    load: async () => (await import('./modules/exchange-rate.module.ts')).serviceExRate.handle(),
+  },
+  {
+    method: 'get',
+    path: '/today_in_history',
+    load: async () => (await import('./modules/today-in-history.module.ts')).serviceTodayInHistory.handle(),
+  },
+  {
+    method: 'get',
+    path: '/maoyan',
+    load: async () => (await import('./modules/maoyan/maoyan.module.ts')).serviceMaoyan.handleAllMovie(),
+  },
+  {
+    method: 'get',
+    path: '/baidu/realtime',
+    load: async () => (await import('./modules/baidu.module.ts')).serviceBaidu.handleHotSearch(),
+  },
+  {
+    method: 'get',
+    path: '/weather',
+    load: async () => (await import('./modules/weather.module.ts')).serviceWeather.handle(),
+  },
+  {
+    method: 'get',
+    path: '/ncm-rank',
+    load: async () => (await import('./modules/ncm.module.ts')).serviceNcm.handleRank(),
+  },
+  {
+    method: 'get',
+    path: '/color',
+    load: async () => (await import('./modules/color.module.ts')).serviceColor.handle(),
+  },
 ]
 
 const GET_OPTIONS_ALLOW = 'HEAD, GET'
@@ -168,12 +383,13 @@ const ALL_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
 export function createV2Router(): Hono<AppEnv> {
   const router = new Hono<AppEnv>()
 
-  for (const { method, path, handler } of v2Routes) {
+  for (const { method, path, load } of v2Routes) {
+    const handler = api(async (ctx) => (await load())(ctx))
     if (method === 'all') {
-      router.on(ALL_METHODS, path, api(handler))
+      router.on(ALL_METHODS, path, handler)
       router.options(path, () => optionsResponse(ALL_OPTIONS_ALLOW))
     } else {
-      router.get(path, api(handler))
+      router.get(path, handler)
       router.options(path, () => optionsResponse(GET_OPTIONS_ALLOW))
     }
   }
