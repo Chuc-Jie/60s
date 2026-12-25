@@ -44,6 +44,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "release": "bumpp",
+    "sync:skill": "node scripts/sync-skill.mjs",
     "update:awesome-js": "node ./src/v3/scripts/update-awesome-js.ts && prettier --write src/v3/data/awesome-js.json",
     "docker:build": "docker build -t vikiboss/60s .",
     "docker:run": "docker run --name 60s -p 4399:4399 -d vikiboss/60s",

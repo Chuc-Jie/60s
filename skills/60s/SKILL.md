@@ -9,7 +9,7 @@ description: 60s API 使用指南。通过 /v3 接口获取每日资讯、热搜
 
 60s API 提供新闻资讯、热搜榜单、生活服务、实用工具和趣味内容等 GET 接口。接口位于 `/v3` 下，默认返回 JSON，并支持通过 `format` 参数或 `Accept` 请求头选择 `json`、`text`、`markdown`，部分接口支持图片等特殊格式。
 
-- 公共实例：`https://60s.viki.moe`
+- 公共实例：`https://60s.youyer.top`
 - 自托管实例：`http://localhost:4399`（以实际部署地址为准）
 - OpenAPI：`{baseUrl}/v3/openapi.json`
 - 调试文档：`{baseUrl}/v3/docs`
@@ -97,13 +97,13 @@ description: 60s API 使用指南。通过 /v3 接口获取每日资讯、热搜
 
 ```bash
 # 默认 JSON
-curl "https://60s.viki.moe/v3/60s"
+curl "https://60s.youyer.top/v3/60s"
 
 # 纯文本
-curl "https://60s.viki.moe/v3/60s?format=text"
+curl "https://60s.youyer.top/v3/60s?format=text"
 
 # PNG 图片
-curl "https://60s.viki.moe/v3/60s?format=image" -o 60s.png
+curl "https://60s.youyer.top/v3/60s?format=image" -o 60s.png
 ```
 
 ## 注意事项
